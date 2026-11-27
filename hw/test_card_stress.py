@@ -7590,7 +7590,7 @@ def scn_routine_build(env: Env, src: str = HERE) -> list:
       and sweep_items_run("compound-f32-nm9223372036854775808-d3c98597e-all", "compound-last").returncode == 0, p.stderr[-300:] + p.stdout[-100:])
     p = sweep_items_run("compound-f32-n3-d00000000-all", "compound-n3-wrong")
     c("routine items: ... and compound at n = 3 with another digest is refused as any routine item with a wrong digest is (`not an item`, the n-keyed message not used)",
-      p.returncode == 2 and "not an item" in p.stderr and "ROUTINE_N_DIGESTS" not in p.stderr and "compound" not in p.stderr, p.stderr[-300:])
+      p.returncode == 2 and "not an item" in p.stderr and "ROUTINE_N_DIGESTS" not in p.stderr and "no row of that table" not in p.stderr, p.stderr[-300:])
     p = sweep_items_run("pown-f32-n4-d00000000-all", "pown-n4")
     c("routine items: ... and pown at an n with no row (n = 4) is refused by the same words, the table named", p.returncode == 2 and "ROUTINE_N_DIGESTS" in p.stderr and "no row of that table" in p.stderr
       and "refused" in p.stderr, p.stderr[-300:])
