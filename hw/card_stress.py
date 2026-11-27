@@ -2890,7 +2890,7 @@ class Driver:
                         bad.append(f"{name}: the generator's digest is {got.get(name, 'not given (no digest line)')}, ROUTINE_DIGESTS has {want}: "
                                    f"the fragment moved (or its images were not all built) - update hw/card_stress_lib.py ROUTINE_DIGESTS with "
                                    f"the lead's approval; the item it makes is new, its coverage from nothing")
-                for (name, nn), want in L.ROUTINE_N_DIGESTS.items():       # parcel M3X2: the n-keyed names at each n a row names (parcel M3NR: pown's and rootn's 14; compound has none until parcel M3F3)
+                for (name, nn), want in L.ROUTINE_N_DIGESTS.items():       # parcel M3X2: the n-keyed names at each n a row names (21 rows: pown's and rootn's since parcel M3NR, compound's since parcel M3CR; all three are built at fp32)
                     key = f"{name}-n{L.routine_ntoken(nn)}"
                     if got.get(key) != want:
                         bad.append(f"{key}: the generator's digest is {got.get(key, 'not given (no digest line)')}, ROUTINE_N_DIGESTS has {want}: "
@@ -2935,9 +2935,6 @@ class Driver:
             if listed_n.get(lab) != f"images rne rtz rdn rup rmm, digest {want}":
                 bad.append(f"{lab}: `routine-sweep list` says {listed_n.get(lab, 'nothing')!r}, not 'images rne rtz rdn rup rmm, digest {want}' "
                            f"(ROUTINE_N_DIGESTS; five images in {d})")
-        for name in L.ROUTINE_NKEYED:
-            if not any(k.startswith(f"{name}-f32-n") for k in listed_n) and listed.get(name) != "no image":
-                bad.append(f"{name}: `routine-sweep list` has neither a row of an n nor `{name}-f32: no image` for it ({listed.get(name, 'nothing')!r})")
         if bad:
             step("mpfr routine-sweep", False, "; ".join(bad[:3]) + (f"; and {len(bad) - 3} more" if len(bad) > 3 else ""))
             return
@@ -2976,7 +2973,7 @@ class Driver:
                  f"({MPFR_PIN_SCRIPT}): routine-sweep linked another MPFR than the pinned one in {self.mpfr_prefix}")
             return
         step("mpfr routine-sweep", True, f"`routine-sweep list` names the {len(L.ROUTINE_DIGESTS)} routines with five images and the table's "
-             f"digests and, for pown, rootn and compound, a row of each n of ROUTINE_N_DIGESTS ({len(L.ROUTINE_N_DIGESTS)}) or `no image`; "
+             f"digests and, for pown, rootn and compound, a row of each n of ROUTINE_N_DIGESTS ({len(L.ROUTINE_N_DIGESTS)}) with its digest and no `no image`; "
              f"the job {op} {lo} {hi} {mode} passed ({n * 5} cases, 3 marked lanes right and on the list), the pow job {pop} {plo} {phi} {pmode} "
              f"passed ({pn * 5} cases, 5 marked lanes, all on an exact lane), and its oracle line names MPFR {seen} with GMP {gmp}: the pin")
 
@@ -3576,8 +3573,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
             if n and n not in known and re.match(r"^(?:pown|rootn|compound)-f32-n", n):
                 parts = L.routine_op_parts(n[:-4] if n.endswith("-all") else n)       # an op word of a (name, n) that HAS a row, with another digest, is refused below as any wrong digest is
                 if not (parts and parts[1] and (parts[0], parts[1][1]) in L.ROUTINE_N_DIGESTS):
-                    ap.error(f"--sweep-items {n!r}: refused, it is not an item. pown and rootn are items at the seven n of hw/card_stress_lib.py's ROUTINE_N_DIGESTS "
-                             f"({len(L.ROUTINE_N_DIGESTS)} rows now), each with the digest of its row; compound at fp32 is not built (parcel M3F3) and has no row, and "
+                    ap.error(f"--sweep-items {n!r}: refused, it is not an item. pown, rootn and compound are items at the seven n of hw/card_stress_lib.py's ROUTINE_N_DIGESTS "
+                             f"({len(L.ROUTINE_N_DIGESTS)} rows now), each with the digest of its row, and "
                              f"this word names no row of that table")
             if n and n not in known:
                 ap.error(f"--sweep-items {n!r}: not an item ({', '.join(sorted(known)[:6])}, ...)")

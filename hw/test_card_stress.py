@@ -75,10 +75,13 @@ Three kinds of group, then the plants (the groups, by name, are in hw/test-card-
             having no item until parcel M3NR), the digests of the fifteen held to rs3-list.txt and rs3-images-manifest.txt, parse_routine_marks on the real pow logs (rs3-*) and its exact line (every damage refused,
             the line refused for any other op), the stand-in's lines for pow ops held to the real ones and each of its misbehaviours through the parser, the build step red by name on a moved pow digest, a `list` that lacks a pow row or an
             n-keyed row, and `--sweep-items pown-f32-n3-...` refused naming the table. Plants: CARD_STRESS_PLANT='M3X2: '.
-            Parcel M3NR (2026-11-26) added the 14 n-keyed rows (pown's and rootn's at the seven n): the catalog is 358 with mpfr and the routine op words 71, the rows a literal typed in this file
-            (DOC_N_ROWS), the 14 items after the 344 in the table's order, compound with no row (not built at fp32, parcel M3F3) and `--sweep-items` of it refused naming the table and M3F3, a pown
+            Parcel M3NR (2026-11-26) added the 14 n-keyed rows (pown's and rootn's at the seven n): the catalog was 358 with mpfr and the routine op words 71 then, the rows a literal typed in this file
+            (DOC_N_ROWS), the 14 items after the 344 in the table's order, compound with no row then (not built at fp32 until parcel M3F3; see M3CR below) and `--sweep-items` of it refused then, a pown
             word at a row's n with another digest refused as any wrong digest is, the stand-in's `list` and its runs of the 14, and the build step red by name on a row's moved or missing digest line
             and on a `list` that lacks a row or gives another digest, in the driver's own tables. Plants: CARD_STRESS_PLANT='M3NR: '.
+            Parcel M3CR (2026-11-27) added compound's seven rows (built at fp32 by parcel M3F3): the table has 21 rows (DOC_N_ROWS, typed), the catalog is 365 with mpfr and the routine op words 78,
+            the stand-in's `list` has 36 lines (the fifteen and the 21, no `no image`), and `--sweep-items` of an n-keyed word at an n with no row (n = 4, any of the three names) is refused naming the table.
+            Plants: CARD_STRESS_PLANT='M3CR: '.
 
   probe    (parcel TP, 2026-10-28) the card's rates and the probe leg: the driver's dry run with --rate-probe (the quad's tile 1 alone, then its four tiles together, one
             process a tile; the single's and the deep's one; kind `probe`, no sweep, no rate, no skipped leg), the same run without the flag (nothing recorded, built or
@@ -5655,13 +5658,15 @@ DOC_POW_XS = [0x3f000000, 0x3f7fffff, 0x3f800001, 0x3fc00000, 0x40000000, 0x4040
 DOC_POW_YS = [0xc0000000, 0xbf800000, 0xbf000000, 0x3f000000, 0x3fc00000, 0x40000000, 0x40400000, 0x35800000, 0x49800000]
 DOC_POW_OPS = [f"{n}-f32-{k}{w:08x}-d{d}" for n, d in DOC_POW_DIGESTS for k, ws in (("x", DOC_POW_XS), ("y", DOC_POW_YS)) for w in ws]
 DOC_POW_NAMES = [f"{op}-all" for op in DOC_POW_OPS]
-DOC_NKEYED = ("pown", "rootn", "compound")                     # the three n-keyed names of routine_sweep.c: pown and rootn have 7 rows each (parcel M3NR), compound none (parcel M3F3's)
-# parcel M3NR (2026-11-26): the 14 rows of ROUTINE_N_DIGESTS, TYPED here (name, n, the op word's token, digest) from the generator's `digest pown-n3 <8 hex>` lines
-# (gen_sweep_images.py --names pown,rootn,compound at 5fff2868, equal to parcel M3F2's report and to the real tool's `list`), never read from the table they pin.
+DOC_NKEYED = ("pown", "rootn", "compound")                     # the three n-keyed names of routine_sweep.c: pown and rootn have 7 rows each (parcel M3NR), compound 7 (parcel M3CR, after M3F3 built it)
+# parcel M3NR (2026-11-26) and M3CR (2026-11-27): the 21 rows of ROUTINE_N_DIGESTS, TYPED here (name, n, the op word's token, digest) from the generator's `digest pown-n3 <8 hex>` lines
+# (gen_sweep_images.py --names pown,rootn,compound at 1111d75f, equal to parcel M3F3's report), the real tool's `list` holding the 21 on Windows (compound's n = -2^63 refused there), never read from the table they pin.
 DOC_N_ROWS = [("pown", 2, "n2", "c0dbd1ed"), ("pown", -2, "nm2", "7b7e380e"), ("pown", 3, "n3", "70850195"), ("pown", -3, "nm3", "405367c2"),
               ("pown", 17, "n17", "7cf40cd5"), ("pown", 2147483647, "n2147483647", "713ef7b0"), ("pown", -9223372036854775808, "nm9223372036854775808", "4e97c4d7"),
               ("rootn", 2, "n2", "eb9c2d7d"), ("rootn", -2, "nm2", "ec791a25"), ("rootn", 3, "n3", "2fcd23e4"), ("rootn", -3, "nm3", "05c656e7"),
-              ("rootn", 17, "n17", "5dc14439"), ("rootn", 2147483647, "n2147483647", "93319d6c"), ("rootn", -9223372036854775808, "nm9223372036854775808", "37a80323")]
+              ("rootn", 17, "n17", "5dc14439"), ("rootn", 2147483647, "n2147483647", "93319d6c"), ("rootn", -9223372036854775808, "nm9223372036854775808", "37a80323"),
+              ("compound", 2, "n2", "30114732"), ("compound", -2, "nm2", "e6d0ef97"), ("compound", 3, "n3", "7bb31722"), ("compound", -3, "nm3", "3a1bd1e8"),
+              ("compound", 17, "n17", "dea0925f"), ("compound", 2147483647, "n2147483647", "2b45a536"), ("compound", -9223372036854775808, "nm9223372036854775808", "3c98597e")]
 DOC_N_OPS = [f"{nm}-f32-{tok}-d{d}" for nm, _, tok, d in DOC_N_ROWS]
 DOC_N_NAMES = [f"{op}-all" for op in DOC_N_OPS]
 DOC_N_LIST_ENV = ",".join(f"{nm}:{tok[1:]}:{d}" for nm, _, tok, d in DOC_N_ROWS)         # CFT_STANDIN_LIST_N's form: name:token:digest, token without its n
@@ -5762,8 +5767,8 @@ def format_table_checks(src: str = HERE) -> list:
           str(sorted(Counter(wide_c5.values()).items())))
         c("format: the table names every op of the full catalog (80 ops) and no other, and the documents' table is over the same 80",
           set(L2.OP_FORMAT) - routine_ops == ops and len(ops) == 80 and set(want) == ops, f"{sorted(set(L2.OP_FORMAT) ^ ops)} {sorted(set(want) ^ ops)}")
-        c("format: the routine ops (parcels M4X2, M4CAT: twelve routines one op each and atan2 at nine x, 21 op words; parcel M3X2: pow and powr at eighteen each, 36 more; parcel M3NR: pown and rootn at seven n each, 14 more) are the table's other 71 - 151 ops in all - and each is fp32, the format of the programs they run",
-          set(L2.OP_FORMAT) == ops | routine_ops and len(routine_ops) == len(DOC_ROUTINE_NAMES) + len(DOC_POW_NAMES) + len(DOC_N_NAMES) == 71
+        c("format: the routine ops (parcels M4X2, M4CAT: twelve routines one op each and atan2 at nine x, 21 op words; parcel M3X2: pow and powr at eighteen each, 36 more; parcel M3NR: pown and rootn at seven n each, 14 more; parcel M3CR: compound at seven n, 7 more) are the table's other 78 - 158 ops in all - and each is fp32, the format of the programs they run",
+          set(L2.OP_FORMAT) == ops | routine_ops and len(routine_ops) == len(DOC_ROUTINE_NAMES) + len(DOC_POW_NAMES) + len(DOC_N_NAMES) == 78
           and routine_ops == {n.rsplit("-all", 1)[0] for n in DOC_ROUTINE_NAMES + DOC_POW_NAMES + DOC_N_NAMES} and all(L2.OP_FORMAT[op] == "fp32" for op in routine_ops),
           str(sorted(routine_ops)))
         want.update({op: "fp32" for op in routine_ops})
@@ -6421,7 +6426,7 @@ def scn_wide_c5_refused(env: Env, src: str = HERE) -> list:
 
 FAKE_GEN = """import os, subprocess, sys
 # a test double for host/tools/gen_sweep_images.py (parcel M4X2): writes the manifest of a real generation (FAKE_GEN_MANIFEST: the suite's
-# rs3-images-manifest.txt since parcel M3X2, with pown's and rootn's 14 digest lines in place of their `skipped` lines since parcel M3NR: nkeyed_manifest) with this tree's HEAD as its commit, into the --out directory it is given, which it refuses to find there already.
+# rs3-images-manifest.txt since parcel M3X2, with the 21 digest lines of pown, rootn and compound in place of their `skipped` lines since parcel M3NR and M3CR: nkeyed_manifest) with this tree's HEAD as its commit, into the --out directory it is given, which it refuses to find there already.
 # FAKE_GEN_FAIL=<rc> exits so; FAKE_GEN_MOVE=<name> changes that routine's digest; FAKE_GEN_DROP=<name> leaves its digest line out;
 # FAKE_GEN_EXTRA=<line> adds a line; FAKE_GEN_COMMIT=<sha> says another commit; FAKE_GEN_NOMAN=1 writes no manifest.
 out = sys.argv[sys.argv.index("--out") + 1]
@@ -6451,13 +6456,12 @@ if not os.environ.get("FAKE_GEN_NOMAN"):
 
 
 def nkeyed_manifest(env: Env) -> str:
-    """The manifest the fake generator copies (parcel M3NR): the fixture rs3-images-manifest.txt (the real generator's at M3X2: fifteen digests, `skipped` for pown, rootn and compound) with the
-    `skipped pown` and `skipped rootn` lines replaced by the 14 `digest pown-n3 <8 hex>` lines of DOC_N_ROWS (typed in this file), as the generator writes them since parcel M3F2: compound is
-    still skipped. A test double's manifest, not a record of a run; the fixture is not touched."""
+    """The manifest the fake generator copies (parcel M3NR, M3CR): the fixture rs3-images-manifest.txt (the real generator's at M3X2: fifteen digests, `skipped` for pown, rootn and compound) with the
+    three `skipped` lines replaced by the 21 `digest pown-n3 <8 hex>` lines of DOC_N_ROWS (typed in this file), as the generator writes them since parcel M3F3: nothing is skipped. A test double's manifest, not a record of a run; the fixture is not touched."""
     path = os.path.join(env.tmp, "rs4-images-manifest.txt")
     if not os.path.exists(path):
         keep = [ln for ln in open(os.path.join(FIX, "rs3-images-manifest.txt"), encoding="utf-8").read().splitlines()
-                if ln not in ("skipped pown not built at fp32", "skipped rootn not built at fp32")]
+                if ln not in ("skipped pown not built at fp32", "skipped rootn not built at fp32", "skipped compound not built at fp32")]
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write("\n".join(keep + [f"digest {nm}-{tok} {d}" for nm, _, tok, d in DOC_N_ROWS]) + "\n")
     return path
@@ -6671,9 +6675,9 @@ def routine_catalog_checks(src: str = HERE) -> list:
         rs = full[287:308]
         pw = full[308:344]
         nk = full[344:]
-        c("routine catalog: the 21 routine items (twelve routines one each, atan2 nine) follow the 287, in the tool's order, named <op word>-all; the pow family's 36 follow them, then the 14 n-keyed "
-          "(parcel M3NR), and the catalog is 358 items with mpfr and 125 without",
-          len(full) == 358 == 287 + len(DOC_ROUTINE_NAMES) + len(DOC_POW_NAMES) + len(DOC_N_NAMES) and [it.name for it in rs] == DOC_ROUTINE_NAMES and [it.name for it in pw] == DOC_POW_NAMES
+        c("routine catalog: the 21 routine items (twelve routines one each, atan2 nine) follow the 287, in the tool's order, named <op word>-all; the pow family's 36 follow them, then the 21 n-keyed "
+          "(parcel M3NR: 14, parcel M3CR: compound's 7), and the catalog is 365 items with mpfr and 125 without",
+          len(full) == 365 == 287 + len(DOC_ROUTINE_NAMES) + len(DOC_POW_NAMES) + len(DOC_N_NAMES) and [it.name for it in rs] == DOC_ROUTINE_NAMES and [it.name for it in pw] == DOC_POW_NAMES
           and [it.name for it in nk] == DOC_N_NAMES and not any(it.tool == "routine" for it in old), f"{len(full)}: {[it.name for it in rs][:2]}")
         c("routine catalog: the first 308 items with mpfr are the base's, field for field (vars() of each, hashed; the digest is f7a1ce95's, the base of parcel M3X2): the pow family's 36 add to them and "
           "change none, in places, names or fields",
@@ -6707,21 +6711,23 @@ def routine_catalog_checks(src: str = HERE) -> list:
                     0, None, "routine", 0, False)
             if got != want:
                 bad.append(f"{it.name}: {got} vs {want}")
-        c("routine catalog: the 14 n-keyed items have the 21's fields (parcel M3NR: the `all` mode, exact, five checks over 2^32 encodings, tile, fp32, no seed, group routine), and each says "
+        c("routine catalog: the 21 n-keyed items have the 21 routine items' fields (parcel M3NR: the `all` mode, exact, five checks over 2^32 encodings, tile, fp32, no seed, group routine), and each says "
           "its images' digest in its claim",
-          not bad and len(nk) == 14 and all(f"(its images' digest {d})" in it.claim and "swept" not in it.claim for it, (_, _, _, d) in zip(nk, DOC_N_ROWS)), "; ".join(bad[:2]))
-        c("routine catalog: ROUTINE_N_DIGESTS is the 14 rows typed in this file (DOC_N_ROWS: the generator's `digest` lines at 5fff2868, M3F2's report) and no other - pown's seven then rootn's seven, in "
-          "ROUTINE_NS' order, none for compound (not built at fp32: parcel M3F3 adds its seven and changes this pin) - and the n-keyed names have an item for each row and for nothing else; ROUTINE_NS is "
+          not bad and len(nk) == 21 and all(f"(its images' digest {d})" in it.claim and "swept" not in it.claim for it, (_, _, _, d) in zip(nk, DOC_N_ROWS)), "; ".join(bad[:2]))
+        c("routine catalog: ROUTINE_N_DIGESTS is the 21 rows typed in this file (DOC_N_ROWS: the generator's `digest` lines at 1111d75f, M3F3's report) and no other - pown's seven, rootn's seven then "
+          "compound's seven (parcel M3CR), each in ROUTINE_NS' order - and the n-keyed names have an item for each row and for nothing else (none at n = 4); ROUTINE_NS is "
           "the seven n of the study, in the generator's order",
-          list(L2.ROUTINE_N_DIGESTS.items()) == [((nm, v), d) for nm, v, _, d in DOC_N_ROWS] and len(L2.ROUTINE_N_DIGESTS) == 14
-          and not any(k[0] == "compound" for k in L2.ROUTINE_N_DIGESTS) and not any(it.op.split("-")[0] == "compound" for it in full)
+          list(L2.ROUTINE_N_DIGESTS.items()) == [((nm, v), d) for nm, v, _, d in DOC_N_ROWS] and len(L2.ROUTINE_N_DIGESTS) == len(DOC_N_ROWS) == 21
+          and sum(1 for k in L2.ROUTINE_N_DIGESTS if k[0] == "compound") == 7 and not any(k[1] == 4 for k in L2.ROUTINE_N_DIGESTS)
+          and [v for nm, v, _, _ in DOC_N_ROWS if nm == "compound"] == [v for nm, v, _, _ in DOC_N_ROWS if nm == "pown"] == [v for nm, v, _, _ in DOC_N_ROWS if nm == "rootn"]
+          and not any(it.op.startswith(f"{nm}-f32-n4-") for it in full for nm in DOC_NKEYED)
           and [it.op for it in full if it.op.split("-")[0] in DOC_NKEYED] == DOC_N_OPS
           and list(L2.ROUTINE_NS) == [2, -2, 3, -3, 17, 2 ** 31 - 1, -2 ** 63] and [v for _, v, _, _ in DOC_N_ROWS[:7]] == list(L2.ROUTINE_NS)
           and L2.ROUTINE_NKEYED == DOC_NKEYED and all(L2.routine_op_parts(f"{n}-f32-n3") for n in DOC_NKEYED), str(L2.ROUTINE_N_DIGESTS))
-        c("routine catalog: OP_REACH says tile and OP_FORMAT fp32 of each of the 71 op words (the 21, the pow family's 36 and the 14 n-keyed), both built from the digest tables (a new digest needs no third edit)",
+        c("routine catalog: OP_REACH says tile and OP_FORMAT fp32 of each of the 78 op words (the 21, the pow family's 36 and the 21 n-keyed), both built from the digest tables (a new digest needs no third edit)",
           all(L2.OP_REACH.get(it.op) == "tile" and L2.OP_FORMAT.get(it.op) == "fp32" for it in rs + pw + nk)
           and {op for op in L2.OP_REACH if L2.ROUTINE_OP.match(op)} == {it.op for it in rs + pw + nk} == {op for op in L2.OP_FORMAT if L2.ROUTINE_OP.match(op)}
-          and len({it.op for it in rs + pw + nk}) == 71)
+          and len({it.op for it in rs + pw + nk}) == 78)
         # the digests: the real tool's own `list` (the box's, at c99df121) and the generator's manifest (the same run's), parsed here, never read from the table they test
         lst = [re.fullmatch(r"(\w+)-f32: (images rne rtz rdn rup rmm, digest ([0-9a-f]{8})|no image)", ln) for ln in fixture("rs-list.txt").splitlines()]
         listed = [(m.group(1), m.group(3)) for m in lst if m and m.group(3)]
@@ -6795,10 +6801,10 @@ def routine_catalog_checks(src: str = HERE) -> list:
         sp = importlib.util.spec_from_file_location("rs_standin_copy", os.path.join(src, "card_stress_standin.py"))
         sm = importlib.util.module_from_spec(sp)
         sp.loader.exec_module(sm)
-        c("routine catalog: the stand-in's own table of the 14 n-keyed digests (parcel M3NR) is the 14 rows typed in this file (DOC_N_ROWS: the real tool's `list` at 5fff2868, held below by the real tool's "
-          "own `list` fixture only where one exists) and the library's, key for key (its token for the library's n)",
+        c("routine catalog: the stand-in's own table of the 21 n-keyed digests (parcels M3NR, M3CR) is the 21 rows typed in this file (DOC_N_ROWS: the generator's at 1111d75f, held to the real tool's `list` "
+          "by hand at parcel M3CR, recorded in docs/VALIDATION.md) and the library's, key for key (its token for the library's n)",
           sm.ROUTINE_STANDIN_N_DIGESTS == {(nm, tok[1:]): d for nm, _, tok, d in DOC_N_ROWS}
-          and sm.ROUTINE_STANDIN_N_DIGESTS == {(nm, L2.routine_ntoken(v)): d for (nm, v), d in L2.ROUTINE_N_DIGESTS.items()} and len(sm.ROUTINE_STANDIN_N_DIGESTS) == 14)
+          and sm.ROUTINE_STANDIN_N_DIGESTS == {(nm, L2.routine_ntoken(v)): d for (nm, v), d in L2.ROUTINE_N_DIGESTS.items()} and len(sm.ROUTINE_STANDIN_N_DIGESTS) == 21)
         c("routine catalog: the stand-in's own table of digests (the fifteen) and its list of the eighteen names are the library's and the real tool's `list` (rs3-list.txt), and its op pattern is the library's",
           sm.ROUTINE_STANDIN_DIGESTS == dict(L2.ROUTINE_DIGESTS) and list(sm.ROUTINE_NAMES) == list(L2.ROUTINE_NAMES) == [n for n, _ in listed3] + noimg3
           and list(sm.ROUTINE_ATTRS) == list(L2.ROUTINE_ATTRS) and sm.ROUTINE_OP.pattern == L2.ROUTINE_OP.pattern and tuple(sm.ROUTINE_FAMILY) == ("pow", "powr") + tuple(DOC_NKEYED))
@@ -7009,10 +7015,10 @@ def routine_parser_checks(src: str = HERE) -> list:
         c("routine stand-in: under one attribute (rtz) it prints the real tool's lines (rs-exp-rtz): one image line, nine cases, the four dashes",
           rc == 0 and rs_mask(txt) == rs_mask(fixture("rs-exp-rtz.txt")), "\n".join(rs_mask(txt)[:10]))
         rc, txt = rs_standin(["list"], src=src)
-        list30 = rs_mask(fixture("rs3-list.txt"))[:15] + [f"{nm}-f32-{tok}: images rne rtz rdn rup rmm, digest {d}" for nm, _, tok, d in DOC_N_ROWS] + ["compound-f32: no image"]
-        c("routine stand-in: `list` prints the real tool's thirty lines (parcel M3NR): the fifteen with digests (rs3-list's, the real tool's at M3X2, the first thirteen the older rs-list's), pown's seven "
-          "rows and rootn's seven (typed in this file: the real tool's `list` on 2026-11-26 at 5fff2868, run on Windows with MPFR 4.2.2 from this tree's own build) and compound `no image`",
-          rc == 0 and rs_mask(txt) == list30 and len(list30) == 30 and rs_mask(txt)[:len(rs_mask(fixture("rs-list.txt")))] == rs_mask(fixture("rs-list.txt")), txt[:200])
+        list30 = rs_mask(fixture("rs3-list.txt"))[:15] + [f"{nm}-f32-{tok}: images rne rtz rdn rup rmm, digest {d}" for nm, _, tok, d in DOC_N_ROWS]
+        c("routine stand-in: `list` prints the real tool's 36 lines (parcels M3NR, M3CR): the fifteen with digests (rs3-list's, the real tool's at M3X2, the first thirteen the older rs-list's), then the 21 rows of "
+          "pown, rootn and compound at the seven n (typed in this file, DOC_N_ROWS: the real tool's `list` at parcel M3CR, run on Windows with MPFR 4.2.2 from this tree's own build, n = -2^63 refused there by name) and no `no image` row",
+          rc == 0 and rs_mask(txt) == list30 and len(list30) == 36 == 15 + 21 and not any(x.endswith("no image") for x in rs_mask(txt)) and rs_mask(txt)[:len(rs_mask(fixture("rs-list.txt")))] == rs_mask(fixture("rs-list.txt")), txt[:200])
         rc, txt = rs_standin(["exp-f32-d00000000", "0x33fffffb", "0x34000004", "all"], src=src)
         c("routine stand-in: a digest that is not the images' is refused as the real tool refuses it (rs-exp-d-wrong), exit 2, no verdict",
           rc == 2 and rs_mask(txt) == rs_mask(fixture("rs-exp-d-wrong.txt")), txt[:200])
@@ -7159,13 +7165,19 @@ def routine_pow_checks(src: str = HERE) -> list:
         rc, txt = rs_standin(["pow-f32-y40000000-d7043fd38", "0x40400000", "0x40400100", "rtz"], src=src)
         c("routine stand-in: the same slice under rtz (rs3-pow-y-exact-rtz): one image line, the four dashes, one mark",
           rc == 0 and [x for x in rs_mask(txt) if not x.startswith("image ")] == [x for x in rs_mask(fixture("rs3-pow-y-exact-rtz.txt")) if not x.startswith("image ")], "\n".join(rs_mask(txt)[:10]))
-        # (the fixture is the real tool's refusal of pown at M3X2, when pown had no image: the shape of a name with no image, which compound has now)
-        for fname, args in (("rs3-refuse-pown-no-image.txt", ["compound-f32-n3", "0", "5", "all"]),):
+        # (the fixture is the real tool's refusal of pown at M3X2, when pown had no image: the shape of a name with no image, which compound at an n with no row has now)
+        for fname, args in (("rs3-refuse-pown-no-image.txt", ["compound-f32-n4", "0", "5", "all"]),):
             rc, txt = rs_standin(args, src=src)
-            c(f"routine stand-in: compound, which has no image until parcel M3F3 builds it, is refused as the real tool refuses a name with no image ({fname}, pown's at M3X2): exit 2, "
-              f"'cannot read ...compound-n3-fp32-rne.cftp', no verdict",
-              rc == 2 and "compound-n3-fp32-rne.cftp" in txt and "pown-n3-fp32-rne.cftp" in fixture(fname) and "cannot read" in txt and "cannot read" in fixture(fname)
+            c(f"routine stand-in (parcel M3CR): compound at n = 4, which has no row and no image, is refused as the real tool refuses a name with no image ({fname}, pown's at M3X2): exit 2, "
+              f"'cannot read ...compound-n4-fp32-rne.cftp', no verdict",
+              rc == 2 and "compound-n4-fp32-rne.cftp" in txt and "pown-n3-fp32-rne.cftp" in fixture(fname) and "cannot read" in txt and "cannot read" in fixture(fname)
               and " cases," not in txt, txt[:200])
+        rc, txt = rs_standin(["compound-f32-n3-d7bb31722", "0", "5", "all"], src=src)
+        c("routine stand-in (parcel M3CR): compound at n = 3 with its row's digest runs (exit 0, 25 cases = 5 encodings x the five attributes of `all`, 0 skipped), and with another digest is refused by "
+          "the digest, naming the images' own, 7bb31722",
+          rc == 0 and "25 cases, 0 value mismatches, 0 flag mismatches, 5 encodings, 0 skipped" in txt
+          and rs_standin(["compound-f32-n3-d00000000", "0", "5", "all"], src=src)[0] == 2
+          and "the images' digest is 7bb31722" in rs_standin(["compound-f32-n3-d00000000", "0", "5", "all"], src=src)[1], txt[:200])
         rc, txt = rs_standin(["pown-f32-n3-d70850195", "0", "5", "all"], src=src)
         c("routine stand-in (parcel M3NR): pown at n = 3 with its row's digest runs (exit 0, a verdict of 25 cases = 5 encodings x the five attributes of `all`: the stand-in's own count, card_stress_standin.py's `cases = enc * len(attrs)`; the real tool's run on 2026-11-26 was `pown-f32-n3-d70850195 0 5 rne`, ONE attribute, 5 cases, 0 mismatches, a different slice and mode, so the two counts are not compared); pown at n = 4, which has no row and "
           "no image, is refused `cannot read ...pown-n4-fp32-rne.cftp`; and pown n = 3 with another digest is refused by the digest, naming the images' own (the tool's wording)",
@@ -7472,8 +7484,8 @@ def scn_routine_build(env: Env, src: str = HERE) -> list:
       "lines against the table, and kept the directory; the step `mpfr routine-sweep` listed the thirteen with five images and the table's digests and passed the smoke job (45 cases, 3 marked lanes) with "
       "the oracle line at the pin - while the driver itself held an image in its environment (the job was started without it, or the soak's CPU rule would have refused its DEVICE line)",
       s1.get("ok") is True and s2.get("ok") is True and os.path.basename(d1).startswith("sweep-images-") and os.path.dirname(d1) == os.path.abspath(A.out) and os.path.isdir(d1)
-      and os.path.exists(os.path.join(d1, "manifest.txt")) and "equal ROUTINE_DIGESTS for the 15 routines and ROUTINE_N_DIGESTS' 14 rows" in s1.get("detail", "")
-      and "the generator skipped compound by name (not built at fp32)" in s1.get("detail", "")
+      and os.path.exists(os.path.join(d1, "manifest.txt")) and "equal ROUTINE_DIGESTS for the 15 routines and ROUTINE_N_DIGESTS' 21 rows" in s1.get("detail", "")
+      and "skipped" not in s1.get("detail", "")
       and "names the 15 routines with five images" in s2.get("detail", "") and "45 cases, 3 marked lanes right and on the list" in s2.get("detail", "")
       and "pow job pow-f32-y40000000-d7043fd38 0x40400000 0x40400100 all passed (1280 cases, 5 marked lanes, all on an exact lane)" in s2.get("detail", "")
       and "names MPFR 4.2.2 with GMP 6.3.0" in s2.get("detail", "") and A.rc == 0, f"rc {A.rc}: {s1} {s2}")
@@ -7510,8 +7522,8 @@ def scn_routine_build(env: Env, src: str = HERE) -> list:
     red("dropped-powr", {"FAKE_GEN_DROP": "powr"}, "routine images", ("powr: the generator's digest is not given", "ROUTINE_DIGESTS has 8aefb175"), "powr, whose digest line the manifest lacks")
     red("missing-pow", {"CFT_STANDIN_LIST_MISSING": "pow"}, "mpfr routine-sweep", ("pow: `routine-sweep list` says", "4 of 5 images found"), "an image of pow the tool cannot find (list: four of the five)")
     red("list-lacks-powr", {"CFT_STANDIN_LIST_DROP": "powr"}, "mpfr routine-sweep", ("powr: `routine-sweep list` says 'nothing'",), "a `list` that lacks powr's row (a name with a row in the table)")
-    red("list-lacks-nkeyed", {"CFT_STANDIN_LIST_DROP": "compound"}, "mpfr routine-sweep", ("compound: `routine-sweep list` has neither a row of an n nor `compound-f32: no image` for it",),
-        "a `list` that lacks compound's row (an n-keyed name with no row in the table, and neither a row of an n nor `no image`)")
+    red("list-lacks-nkeyed", {"CFT_STANDIN_LIST_DROP": "compound"}, "mpfr routine-sweep", ("compound-f32-n2: `routine-sweep list` says 'nothing'", "ROUTINE_N_DIGESTS"),
+        "a `list` that lacks compound's rows (a name whose seven rows are in the table; parcel M3CR: compound is built at fp32)")
     red("list-lacks-rootn", {"CFT_STANDIN_LIST_DROP": "rootn"}, "mpfr routine-sweep", ("rootn-f32-n2: `routine-sweep list` says 'nothing'", "ROUTINE_N_DIGESTS"),
         "a `list` that lacks rootn's rows (a name whose seven rows are in the table)")
     with open(os.path.join(env.tmp, "routine-pow-scenario.json"), "w") as fh:
@@ -7533,12 +7545,13 @@ def scn_routine_build(env: Env, src: str = HERE) -> list:
     s = E.steps.get("routine images") or {}
     c("routine build: a manifest digest the table lacks (a name that is none of the eighteen) is SAID in the step, with its digest, and does not fail it",
       s.get("ok") is True and "also has digests for nosuch 12345678" in s.get("detail", "") and E.rc == 0, f"rc {E.rc}: {s}")
-    # the n-keyed rows (parcel M3NR: the 14 of the table, on the driver's real path over the stand-in's `list` and nkeyed_manifest's digest lines)
+    # the n-keyed rows (parcels M3NR, M3CR: the 21 of the table, on the driver's real path over the stand-in's `list` and nkeyed_manifest's digest lines)
     G = rd("routine-n-green", ["--mpfr-prefix", pfx])
     sg1, sg2 = G.steps.get("routine images") or {}, G.steps.get("mpfr routine-sweep") or {}
-    c("routine build (n-keyed): with the table's 14 rows, a manifest with the 14 `digest pown-n3 <8 hex>` lines (DOC_N_ROWS) and compound skipped, and the stand-in's `list` rows `pown-f32-n3: ... digest "
-      "70850195` ..., both steps pass and name the 14 rows",
-      sg1.get("ok") is True and sg2.get("ok") is True and "ROUTINE_N_DIGESTS' 14 rows" in sg1.get("detail", "") and "(14) or `no image`" in sg2.get("detail", "") and G.rc == 0, f"rc {G.rc}: {sg1} {sg2}")
+    c("routine build (n-keyed): with the table's 21 rows, a manifest with the 21 `digest pown-n3 <8 hex>` lines (DOC_N_ROWS) and nothing skipped, and the stand-in's `list` rows `pown-f32-n3: ... digest "
+      "70850195` ..., both steps pass and name the 21 rows",
+      sg1.get("ok") is True and sg2.get("ok") is True and "ROUTINE_N_DIGESTS' 21 rows" in sg1.get("detail", "") and "(21) with its digest and no `no image`" in sg2.get("detail", "")
+      and "skipped" not in sg1.get("detail", "") and G.rc == 0, f"rc {G.rc}: {sg1} {sg2}")
 
     def redn(name, envx, step, want, why):
         X = rd(f"routine-n-{name}", ["--mpfr-prefix", pfx], envx)
@@ -7556,20 +7569,28 @@ def scn_routine_build(env: Env, src: str = HERE) -> list:
          "a `list` with no row for a (name, n) of the table (the row `pown-f32-n3: ...` is one the pattern `^(\\S+)-f32: ` does not read)")
     redn("row-digest", {"CFT_STANDIN_LIST_N": rows_but_n3 + ",pown:3:ffffffff"}, "mpfr routine-sweep", ("pown-f32-n3: `routine-sweep list` says", "digest ffffffff"),
          "a `list` row of a (name, n) whose digest is not the table's")
-    X = rd("routine-n-compound-built", ["--mpfr-prefix", pfx], {"FAKE_GEN_EXTRA": "digest compound-n3 12345678"})
+    X = rd("routine-n-compound-built", ["--mpfr-prefix", pfx], {"FAKE_GEN_EXTRA": "digest compound-n4 12345678"})
     s = X.steps.get("routine images") or {}
-    c("routine build (n-keyed): a manifest digest of compound, which the table has no row for, is SAID in the step, with its digest, and does not fail it (the build step holds the table's rows, not "
-      "the generator's names: when parcel M3F3 builds compound the rows are added with its merge, and hw/test_routine_sweep.py's `images` leg fails by name on a built n-keyed name with no row)",
-      s.get("ok") is True and "also has digests for compound-n3 12345678" in s.get("detail", "") and X.rc == 0, f"rc {X.rc}: {s}")
+    c("routine build (n-keyed): a manifest digest of compound at n = 4, which the table has no row for, is SAID in the step, with its digest, and does not fail it (the build step holds the table's rows, not "
+      "the generator's names: hw/test_routine_sweep.py's `images` leg fails by name on a built n-keyed name with no row)",
+      s.get("ok") is True and "also has digests for compound-n4 12345678" in s.get("detail", "") and X.rc == 0, f"rc {X.rc}: {s}")
     # --sweep-items: an n-keyed op word with no row is refused by name by the command itself; one with a row is accepted with its digest and refused as any wrong digest with another
     def sweep_items_run(item, tag):
         return subprocess.run([sys.executable, "-B", "-I", "-c",
                                "import sys; sys.path.insert(0, sys.argv[1]); import card_stress as C; a = C.parse_args(['--root', sys.argv[2], '--out', sys.argv[3], '--quick', '--legs', 'api-test', "
                                "'--sweep-items', sys.argv[4]]); print('ACCEPTED', a.sweep_items)", src, root, os.path.join(env.tmp, f"routine-nkeyed-{tag}"), item],
                               capture_output=True, text=True, timeout=120, cwd=ROOT)
-    p = sweep_items_run("compound-f32-n3-d00000000-all", "compound")
-    c("routine items: --sweep-items compound-f32-n3-d00000000-all is refused by name - compound is not built at fp32 and has no row: the table ROUTINE_N_DIGESTS and parcel M3F3 are named - exit 2 (argparse), nothing run",
-      p.returncode == 2 and "ROUTINE_N_DIGESTS" in p.stderr and "parcel M3F3" in p.stderr and "compound at fp32 is not built" in p.stderr and "refused" in p.stderr and "ACCEPTED" not in p.stdout, p.stderr[-300:])
+    p = sweep_items_run("compound-f32-n4-d00000000-all", "compound")
+    c("routine items: --sweep-items compound-f32-n4-d00000000-all is refused by name - compound at n = 4 has no row (parcel M3CR: compound has seven rows, at the seven n): the table ROUTINE_N_DIGESTS "
+      "is named and compound is not said to be unbuilt - exit 2 (argparse), nothing run",
+      p.returncode == 2 and "ROUTINE_N_DIGESTS" in p.stderr and "no row of that table" in p.stderr and "pown, rootn and compound are items" in p.stderr and "not built" not in p.stderr
+      and "M3F3" not in p.stderr and "refused" in p.stderr and "ACCEPTED" not in p.stdout, p.stderr[-300:])
+    p = sweep_items_run("compound-f32-n3-d7bb31722-all", "compound-n3-right")
+    c("routine items: ... and compound at n = 3 with its row's digest is ACCEPTED, as compound at -2^63 with its row's", p.returncode == 0 and "ACCEPTED compound-f32-n3-d7bb31722-all" in p.stdout
+      and sweep_items_run("compound-f32-nm9223372036854775808-d3c98597e-all", "compound-last").returncode == 0, p.stderr[-300:] + p.stdout[-100:])
+    p = sweep_items_run("compound-f32-n3-d00000000-all", "compound-n3-wrong")
+    c("routine items: ... and compound at n = 3 with another digest is refused as any routine item with a wrong digest is (`not an item`, the n-keyed message not used)",
+      p.returncode == 2 and "not an item" in p.stderr and "ROUTINE_N_DIGESTS" not in p.stderr and "no row of that table" not in p.stderr, p.stderr[-300:])
     p = sweep_items_run("pown-f32-n4-d00000000-all", "pown-n4")
     c("routine items: ... and pown at an n with no row (n = 4) is refused by the same words, the table named", p.returncode == 2 and "ROUTINE_N_DIGESTS" in p.stderr and "no row of that table" in p.stderr
       and "refused" in p.stderr, p.stderr[-300:])
@@ -7601,8 +7622,8 @@ def routine_fe_checks(src: str = HERE) -> list:
     fe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fe)
     ops = list(DOC_ROUTINE_OPS) + list(DOC_POW_OPS) + list(DOC_N_OPS)
-    c("routine figure_extracts: the rule - each of the 71 routine op words (the 21, the pow family's 36 and the 14 n-keyed, atan2's with its x, pow's and powr's with their x or y, pown's and rootn's with their n) is a tile op, though none is in the table of fifty-one; a word outside the grammar is not",
-      len(ops) == 71 and all(fe.is_tile_op(op) and op not in fe.STRESS_TILE_OPS for op in ops) and fe.is_tile_op("atan2-f32-x3f800000-d12345678") and not fe.is_tile_op("exp-f32-d043b3bb")
+    c("routine figure_extracts: the rule - each of the 78 routine op words (the 21, the pow family's 36 and the 21 n-keyed, atan2's with its x, pow's and powr's with their x or y, pown's, rootn's and compound's with their n) is a tile op, though none is in the table of fifty-one; a word outside the grammar is not",
+      len(ops) == 78 and all(fe.is_tile_op(op) and op not in fe.STRESS_TILE_OPS for op in ops) and fe.is_tile_op("atan2-f32-x3f800000-d12345678") and not fe.is_tile_op("exp-f32-d043b3bb")
       and not fe.is_tile_op("pow-f32-x3f000000-y3f000000") and fe.is_tile_op("pown-f32-nm3") and not fe.is_tile_op("pow-f32-n3")
       and not fe.is_tile_op("exp-f32-d043b3bb5-all") and not fe.is_tile_op("sqrt33") and fe.is_tile_op("sqrt32"), str([op for op in ops if not fe.is_tile_op(op)]))
     served = set(ops) | {"sqrt32", "rem32"}
@@ -10216,25 +10237,37 @@ def plants(env: Env) -> None:
         ("M3X2: a pow claim forgets that it is not the whole space of pairs",
          [("card_stress_lib.py", '                 f"not the whole space of (x, y) pairs")\n    elif fixed[0] == "y":', '                 f"")\n    elif fixed[0] == "y":')],
          lambda env, src: routine_catalog_checks(src), ["routine catalog: a pow or powr claim says"]),
-        # -- parcel M3NR (2026-11-26): the 14 n-keyed rows of ROUTINE_N_DIGESTS (CARD_STRESS_PLANT='M3NR: ' runs just these)
+        # -- parcel M3NR (2026-11-26): the n-keyed rows of ROUTINE_N_DIGESTS (14 then, 21 since parcel M3CR); CARD_STRESS_PLANT='M3NR: ' runs just these, 'M3CR: ' parcel M3CR's
         ("M3NR: a row's digest is not the generator's (pown at n = 3, one digit)",
          [("card_stress_lib.py", '("pown", 3): "70850195"', '("pown", 3): "70850194"')],
-         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 14 rows typed in this file"]),
-        ("M3NR: compound has a row before it is built at fp32 (parcel M3F3's)",
-         [("card_stress_lib.py", '    ("rootn", 2 ** 31 - 1): "93319d6c", ("rootn", -2 ** 63): "37a80323",\n}', '    ("rootn", 2 ** 31 - 1): "93319d6c", ("rootn", -2 ** 63): "37a80323",\n    ("compound", 3): "0123abcd",\n}')],
-         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 14 rows typed in this file", "routine catalog: the 21 routine items"]),
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 21 rows typed in this file"]),
+        ("M3CR: a row of compound's digest is not the generator's (compound at n = 3, one digit)",
+         [("card_stress_lib.py", '("compound", 3): "7bb31722"', '("compound", 3): "7bb31721"')],
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 21 rows typed in this file"]),
+        ("M3CR: a row of compound is dropped (compound at n = -2^63)",
+         [("card_stress_lib.py", ', ("compound", -2 ** 63): "3c98597e",\n}', ',\n}')],
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 21 rows typed in this file", "routine catalog: the 21 routine items"]),
+        ("M3CR: a row is added at an n that ROUTINE_NS lacks (compound at n = 4)",
+         [("card_stress_lib.py", '    ("compound", 2 ** 31 - 1): "2b45a536",', '    ("compound", 4): "0123abcd", ("compound", 2 ** 31 - 1): "2b45a536",')],
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 21 rows typed in this file"]),
         ("M3NR: a row is dropped (rootn at n = -2^63)",
-         [("card_stress_lib.py", ', ("rootn", -2 ** 63): "37a80323",\n}', ',\n}')],
-         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 14 rows typed in this file", "routine catalog: the 21 routine items"]),
+         [("card_stress_lib.py", ', ("rootn", -2 ** 63): "37a80323",\n    ("compound", 2): "30114732",', ',\n    ("compound", 2): "30114732",')],
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: ROUTINE_N_DIGESTS is the 21 rows typed in this file", "routine catalog: the 21 routine items"]),
         ("M3NR: the stand-in's digest of a row is not the table's (rootn at n = 17)",
          [("card_stress_standin.py", '("rootn", "17"): "5dc14439"', '("rootn", "17"): "5dc14438"')],
-         lambda env, src: routine_catalog_checks(src), ["routine catalog: the stand-in's own table of the 14 n-keyed digests"]),
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: the stand-in's own table of the 21 n-keyed digests"]),
+        ("M3CR: the stand-in's digest of a row of compound is not the table's (compound at n = 3)",
+         [("card_stress_standin.py", '("compound", "3"): "7bb31722"', '("compound", "3"): "7bb31721"')],
+         lambda env, src: routine_catalog_checks(src), ["routine catalog: the stand-in's own table of the 21 n-keyed digests"]),
         ("M3NR: the stand-in's `list` gives pown no rows (as before parcel M3F2)",
          [("card_stress_standin.py", "            nrows.setdefault(nm, []).append((tok, dg))\n        listed_by_env", "            pass\n        listed_by_env")],
-         lambda env, src: routine_parser_checks(src), ["routine stand-in: `list` prints the real tool's thirty lines"]),
-        ("M3NR: the stand-in has a row for compound (not built at fp32: no image)",
-         [("card_stress_standin.py", '("rootn", "m9223372036854775808"): "37a80323"}', '("rootn", "m9223372036854775808"): "37a80323", ("compound", "3"): "0123abcd"}')],
-         lambda env, src: routine_pow_checks(src), ["routine stand-in: compound, which has no image until parcel M3F3 builds it", "routine stand-in: `list` prints the real tool's thirty lines"]),
+         lambda env, src: routine_parser_checks(src), ["routine stand-in: `list` prints the real tool's 36 lines"]),
+        ("M3CR: the stand-in's `list` lacks compound's rows (it says `no image` for compound, as before parcel M3F3)",
+         [("card_stress_standin.py", "            elif n in nrows:\n", "            elif n in nrows and n != \"compound\":\n")],
+         lambda env, src: routine_parser_checks(src), ["routine stand-in: `list` prints the real tool's 36 lines"]),
+        ("M3CR: the stand-in has no row for compound at n = 3 (its run of compound is refused as a name with no image)",
+         [("card_stress_standin.py", '("compound", "3"): "7bb31722", ', "")],
+         lambda env, src: routine_pow_checks(src), ["routine stand-in (parcel M3CR): compound at n = 3 with its row's digest runs"]),
         ("M3X2: the marks parser does not need the exact line of a pow op",
          [("card_stress_lib.py", "    elif routine_has_exact(op):\n        raise VerdictError(", "    elif False:\n        raise VerdictError(")],
          lambda env, src: routine_pow_checks(src), ["routine exact damage: the exact line gone"]),
@@ -10257,21 +10290,24 @@ def plants(env: Env) -> None:
          [("card_stress_standin.py", "POW_SMOKE_GUESS = {\"rne\": 0x41100000,", "POW_SMOKE_GUESS = {\"rne\": 0x41100001,")],
          lambda env, src: routine_pow_checks(src), ["routine stand-in: for the pow slice at y = 2"]),
         ("M3X2: the build step does not hold the n-keyed digests",
-         [("card_stress.py", "                for (name, nn), want in L.ROUTINE_N_DIGESTS.items():       # parcel M3X2: the n-keyed names at each n a row names (parcel M3NR: pown's and rootn's 14; compound has none until parcel M3F3)",
+         [("card_stress.py", "                for (name, nn), want in L.ROUTINE_N_DIGESTS.items():       # parcel M3X2: the n-keyed names at each n a row names (21 rows: pown's and rootn's since parcel M3NR, compound's since parcel M3CR; all three are built at fp32)",
            "                for (name, nn), want in []:       # parcel M3X2")],
          lambda env, src: scn_routine_build(env, src), ["routine build red (n-keyed): the manifest has no digest line"]),
         ("M3X2: the build step does not hold the n-keyed rows of `list`",
          [("card_stress.py", "        for (name, nn), want in L.ROUTINE_N_DIGESTS.items():\n            lab = ", "        for (name, nn), want in []:\n            lab = ")],
          lambda env, src: scn_routine_build(env, src), ["routine build red (n-keyed): a `list` with no row"]),
-        ("M3X2: the build step lets an n-keyed name have neither a row nor `no image`",
-         [("card_stress.py", "        for name in L.ROUTINE_NKEYED:\n", "        for name in ():\n")],
-         lambda env, src: scn_routine_build(env, src), ["routine build red: a `list` that lacks compound's row"]),
+        ("M3CR: the build step does not hold compound's rows of `list` (the other two names' it does)",
+         [("card_stress.py", "        for (name, nn), want in L.ROUTINE_N_DIGESTS.items():\n            lab = ", "        for (name, nn), want in [kv for kv in L.ROUTINE_N_DIGESTS.items() if kv[0][0] != \"compound\"]:\n            lab = ")],
+         lambda env, src: scn_routine_build(env, src), ["routine build red: a `list` that lacks compound's rows"]),
         ("M3X2: the build step runs no pow job",
          [("card_stress.py", "        rc, pout = runr([pop, plo, phi, pmode])", "        rc, pout = 0, \"\"\n        if False:\n            pass")],
          lambda env, src: scn_routine_build(env, src), ["routine build red: marks that are not the pow smoke's"]),
         ("M3X2: --sweep-items accepts an n-keyed op word with a message that names no table",
          [("card_stress.py", "            if n and n not in known and re.match(r\"^(?:pown|rootn|compound)-f32-n\", n):", "            if False and re.match(r\"^(?:pown|rootn|compound)-f32-n\", n):")],
-         lambda env, src: scn_routine_build(env, src), ["routine items: --sweep-items compound-f32-n3-d00000000-all is refused by name"]),
+         lambda env, src: scn_routine_build(env, src), ["routine items: --sweep-items compound-f32-n4-d00000000-all is refused by name"]),
+        ("M3CR: --sweep-items refuses an item of compound (compound at n = 3 with its row's digest is left out of the known items)",
+         [("card_stress.py", "        known = {it.name for it in L.sweep_items(mpfr=True)}", "        known = {it.name for it in L.sweep_items(mpfr=True) if not it.op.startswith(\"compound-\")}")],
+         lambda env, src: scn_routine_build(env, src), ["routine items: ... and compound at n = 3 with its row's digest is ACCEPTED"]),
         ("M3NR: --sweep-items refuses an item of pown (pown at n = 3 with its row's digest is left out of the known items)",
          [("card_stress.py", "        known = {it.name for it in L.sweep_items(mpfr=True)}", "        known = {it.name for it in L.sweep_items(mpfr=True) if not it.op.startswith(\"pown-\")}")],
          lambda env, src: scn_routine_build(env, src), ["routine items: ... and pown at n = 3 with its row's digest is ACCEPTED"]),
@@ -10283,7 +10319,7 @@ def plants(env: Env) -> None:
          lambda env, src: routine_fe_checks(src), ["routine figure_extracts: the rule"]),
         ("M3NR: --sweep-items does not refuse an n-keyed op word that has no row by the table's name (compound, pown at n = 4)",
          [("card_stress.py", "                if not (parts and parts[1] and (parts[0], parts[1][1]) in L.ROUTINE_N_DIGESTS):", "                if not (parts and parts[1]):")],
-         lambda env, src: scn_routine_build(env, src), ["routine items: --sweep-items compound-f32-n3-d00000000-all is refused by name", "routine items: ... and pown at an n with no row"]),
+         lambda env, src: scn_routine_build(env, src), ["routine items: --sweep-items compound-f32-n4-d00000000-all is refused by name", "routine items: ... and pown at an n with no row"]),
         ("M3X2: the report leaves the exact class out of its marks sentence",
          [("card_stress_report.py", "+ (f\", {a['exact_marked']} of them on an exact lane (the routine's design: a lane whose result is exact, counted apart from off the list)\" if \"exact_marked\" in a else \"\")", "+ \"\"")],
          plant_report, ["routine pow: the text's marks sentence says the exact class"]),
