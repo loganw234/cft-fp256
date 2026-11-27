@@ -30663,3 +30663,46 @@ Base `1111d75f` (parcel M3F3's merge and the lead's entry). Branch m3cr. After i
 3. The whole dry suite at the merge tip (it was run once, at 865a388e, above).
 
 **What the brief had wrong:** nothing found beyond line numbers that had moved.
+
+## 2026-11-27 - parcel M3CR's merge, the lead's: the merge, verifier VM3CR's checks, and the known limits the parcel's entry lacks (the lead)
+
+**The merge** (branch merge-m3f3, at the parcel's base 1111d75f): 5a3dc445, M3CR at 2ccc9dc8; the merge's tree is 2ccc9dc8's. It goes in the same push as M3F3's merge, two entries above, which alone fails the gate's mpfr stage: this merge makes those four checks green.
+
+**Verified** by verifier VM3CR (Haiku) at 2ccc9dc8, in one pass: no (a), no (b).
+
+**What VM3CR ran,** MEASURED by it on its frozen tree (the desktop shared, about 90 to 100 % busy with other processes; WSL cft2204, MPFR 4.1.0):
+- **The layout:** 13 files, each in the brief's list; VALIDATION a pure append, and no earlier entry changed.
+- **The rows and counts:**
+  - the generator's 21 digest lines equal the table, key for key, with no `skipped` line;
+  - by import, the catalog is 365 items with MPFR, the base's 358 all present in their places;
+  - the routine op words are 78, and the exhaustive items' 71 are unchanged.
+- **The pins, able to fail:**
+  - three doctored tables each go red in the named catalog checks: compound's -2^63 row dropped; its n = 3 digest changed by one digit; a row added at n = 4;
+  - its own plant, compound's n = 17 row dropped, goes red in five catalog checks on Windows, and in WSL in the images group's rows check and its RED, which name compound-n17.
+- **The removed build-step branch** (`compound-f32: no image` accepted): the build step still refuses by name a `list` without a row of the table, and one that says `no image` for a name with rows (M3CR's two plants red at their checks). Nothing else in the build step changed.
+- **Windows** `--only routine,testfiles --no-plants`: 184 checks at the tip and 183 at the base, 0 failed.
+- **WSL test_routine_sweep.py:**
+  - the n-keyed list: at the base 564 checks, 4 failed (the lead's four); at the tip 565 checks, 0 failed, 10 skipped;
+  - the mpfr stage's list at the tip: 710 checks, 0 failed, 9 skipped.
+- **WSL, the card-stress suites at the tip:**
+  - the whole dry suite: 1,459 checks, 0 failed, 4 skipped;
+  - APPLY_ONLY: 511 checks, 0 failed;
+  - the plants: M3CR 8, M3NR 8 and M3X2 17 checks, 0 failed.
+- **The rest:**
+  - pytest test_figure_extracts.py 14 passed, and `-k sweep_generator` 2 passed;
+  - check_docs_index and project_figures --check rc 0, and docs passed;
+  - CARDDAY's compound instruction counts, 1,061 to 1,080, against the manifest: 1.14 to 1.17 times pow's 925 to 930.
+
+**Not run by VM3CR:**
+- the generated stage to green: its scratch path under the Windows temp folder hit the MSYS /tmp trap, an environment fault, and the lead runs the stage at this merge;
+- the real tool rebuilt on this desktop: WSL's build group compares the real tool's `list` with the generator's rows;
+- the Windows form of the POSIX-only groups, which ran in WSL.
+
+**Known limits the parcel's entry lacks** (the lead's):
+- **The build step alone no longer catches a table that drops every row of an n-keyed name** (VM3CR's note). With the `no image` branch removed, that case is caught by the test-side check that every built n-keyed name has its row (hw/test_routine_sweep.py's images group, which the mpfr stage runs), not by the night's build step.
+- CARDDAY's 9.3 h figure for compound's slices is not re-derived; its direction (an understatement) is checked.
+- The real tool's n = -2^63 refusal on Windows and compound's n = 4 message are the parcel's, not re-measured.
+- MPFR 4.2's legs (the oracle and marks of powr, rootn and compound) ran in neither the parcel's runs nor the verifier's: WSL's MPFR 4.1.0 skips them by name. The box gate runs them.
+- The parcel kept no ledger file, against its brief. Its record is its VALIDATION entry, its report and this entry.
+
+**Before the push:** Not yet. Still to come: the box gate at the push's tip, with M3CR's routine-sweep command on the n-keyed names at MPFR 4.2.2.
