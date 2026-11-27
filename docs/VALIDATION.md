@@ -30565,3 +30565,60 @@ Base d38904af (main as pushed 2026-11-26). The parcel builds compound at fp32 in
 **Owed, named.** The 12,000-lane runs of M3XN2's size (`pow-pools --fn compound --formats fp32 --seq` and `pow-bound --fn compound --formats fp32`) were NOT taken here (only `--quick`, and `--ns 3` in a test): the lead sizes them. The card and box legs (the seven slices, the oracle's one-ulp defect of mpfr_compound_si at a negative n when 1 + x is not representable, three of the seven n negative, the dry suite and APPLY_ONLY after the lead's edit of the build-step files) are the lead's; hw/ files that say compound is skipped or not built at fp32 will go red or false at the merge: hw/test_card_stress.py (the stand-in's row, :6714, :7476, :7571-7572, :10235), hw/test_routine_sweep.py (:445-446, :549), hw/card_stress.py (:3580), hw/card_stress_lib.py (:1116), hw/card_stress_standin.py (:115), host/tools/gen_sweep_images.py (its docstring, :102, :153), docs/CARDDAY.md (:2595-2596, :2613). python/tests/routine_digests_pow.py's docstring (its :14-17 say the fp32 pown and rootn are not in the table) is NOT edited: it is a table the lead approves.
 - python/tests/routine_digests_pow.py: one clause of its docstring (:16-17) edited by the lead's approval, "the fp32 pown, rootn and compound that parcels M3F2 and M3F3 built are not in this table"; the table's rows are byte for byte.
 - the build step's suites (the lead's booking B0451, WSL cft2204, a clone of branch m3f3 at dd12362e under WSL's home, SHA and a content grep checked, removed after): `bash hw/test-card-stress.sh --no-plants` last line `card-stress test: 1456 checks, 0 failed, 4 skipped, 853 s` (rc 0); `CARD_STRESS_PLANT_APPLY_ONLY=1 bash hw/test-card-stress.sh --only plants` last line `card-stress test: 506 checks, 0 failed, 0 skipped, 0 s` (rc 0); in Git Bash `--only normal --no-plants` `card-stress test: 22 checks, 0 failed, 0 skipped, 41 s`. NOT RUN: `--only parsers,commands,build,trees --no-plants` in Git Bash (covered inside the WSL full run). The hw/ anchors that say compound is skipped did not go red in these suites (they read fixtures and the stand-in), and stay the lead's to change with the 7 rows.
+
+## 2026-11-27 - parcel M3F3's merge, the lead's: the merge, verifier VM3F3's checks, the hip stage at its tip, and the known limits the parcel's entry lacks (the lead)
+
+**The merge** (branch merge-m3f3 on main 40d77a56): 0bf9f4d5, M3F3 at 892d5f11. Main moved after the parcel's base d38904af, with G3D-1's merge, night 30's page data and the libcft fix. Since d38904af, 12 files changed on main alone and 18 on M3F3 alone; each equals that side's file in the merge (READ by the lead's script). Three files changed on both sides:
+- VALIDATION, by `val_merge4.py`: main's file, then the branch's 29-line block; `--check` equal;
+- README's counts: the base's, moved by both sides;
+- VERIFICATION.md, merged by git: against main, its added and removed lines are M3F3's 4 exactly; against M3F3, they are main's 38.
+
+`check_docs_index.py` rc 0 at the merge, and `git diff --check` clean.
+
+**Verified** by verifier VM3F3 (Haiku) at 892d5f11, in two passes: no (a), no (b). Pass 2 was the lead's send-back: pass 1 had left several of the brief's own checks not run.
+
+**What VM3F3 ran,** MEASURED by it on its frozen tree (the shared desktop, one process at a time):
+- **Nothing moved.** 1,260 rows (Builds and scheduled fragments: digests, body and word counts) are identical from base to tip, but the 80 compound fp32 rows, refused at the base and built at the tip. The default `--check`, `--only pow` and `--only pow-n` are byte-identical. `--only pow-tw` gives M3F2's block, then compound's two lines, then M3F1's block, with its count line last.
+- **The port against the model:** 80 of 80 configurations equal pw32c's fixB by dag digest, scheduled and unscheduled, with equal counts. The word banks are equal by value, but for the model's SIGN_BIT (70 configurations).
+- **Registers** (pass 2): 32 live and r31 at the 14 n, n = 5 and 2^35 + 7, under five attributes; 3 and r2 at n = 0, 7 and r6 at n = 1. A cap of 31 is refused by name ("32 values live at once, past 31"), and a missing row is named.
+- **The plants** (pass 2):
+  - the matrix's seven rows each red as named, the control green, and the meta test passing;
+  - a doctored digest, pin and register, each refused by its own assertion;
+  - the floor's plant at ten lanes (`--trials 250`, four formats): compound at n = 3 and pown at n = 3 rc 1, each with 20 findings "under the floor of 24 a round";
+  - the clean floor run at three rounds (`seq_check --trials 250 --formats fp32 fp64 fp128 fp256 --math-rounds 3`): rc 0 in 9 min 54 s, 390 programs a format (fp32 25,168 lanes, fp64 25,516, fp128 24,531, fp256 25,663), no floor finding.
+- **seq_check's gate command** at base and tip (3 min 13 s and 3 min 25 s): only fp32's pow line moves (90 to 130 programs, 6,180 to 8,878 lanes), with the remote leg's counts and the summary lines. `--device sw` rc 0, its pow lines identical.
+- **compound in every layer** (pass 2):
+  - `ml.fragment` and `R.fragment` build at n = 3, 1000, 0 and 1, and n = None, True, 3.0 and 2^63 are refused by name;
+  - four cftc tests passed;
+  - the generator with `--names pown,rootn,compound` rc 0, with the parcel's seven digest lines and no `skipped` line.
+- **The golden order:** the five pow files in one call, 688 passed in 21 min 35 s.
+- **The WSL dry suite** (cft2204, a clone at 892d5f11): 1,456 checks, 0 failed, 4 skipped, in 875 s. APPLY_ONLY: 506 checks, 0 failed.
+- **The record:**
+  - `check_docs_index.py` and `project_figures.py --check` rc 0;
+  - by script, every hunk of the test files item 11 names lies inside a named block;
+  - 8,529 tests collected at the tip, the VERIFICATION row's figure.
+
+**Not run by VM3F3:**
+- the lane comparison at the pools' lanes and the 100 and 200 edge lanes;
+- the emitted order (it compared digests and counts);
+- a full table of the readers, hit by hit;
+- test_mathlib_pow_budget.py, test_mathlib_pow_family.py, and the reduction, trig and inverse files (the golden stage runs them);
+- the cftc patched-table case as its own red run.
+
+**A note, the lead's ruling:** test_cftc_pow.py's docstring hunk at -1485 (test_each_of_the_five_compiles_and_runs_as_lang_run_at_every_attribute) lies outside item 11's blocks. It makes the docstring true beside the removal of compound's fp32 skip in the same test (the next hunk, -1495), and weakens no assertion.
+
+**The hip stage at M3F3's tip,** MEASURED by the lead at 892d5f11 on 2026-11-27: `verify/run.sh --only hip --require-all` in bundle clones, the SHA and M3F3's markers asserted apart. This is compound at fp32 on a device for the first time.
+- The RTX 5060 Ti (WSL cft-gpu): rc 0 in 1,100 s (the stage 1,098 s), PASS, nothing skipped, 0 inner skips.
+- The RX 7600: rc 0 in 1,589 s (the stage 1,586 s), the same.
+- Both are inside their ceilings (1,200 s and 1,800 s). Both logs have G2D's counts: RED 16, GREEN 9, ok 360, NOTE 0, FAIL 0, 106 device lines, 23 CHUNK lines.
+- The pow part is equal on both: fp32 130 programs and 8,878 lanes, fp64 130 and 8,615, fp128 130 and 8,783, fp256 130 and 8,197. Neither log has a MISMATCH line or an "under the floor" line.
+- It ran at the tip, before the merge, because another project holds the RTX 5060 Ti from Friday 17:00 to Monday 07:30.
+
+**Known limits the parcel's entry lacks** (the lead's):
+- **This merge alone fails the mpfr stage.** MEASURED by the lead at 0bf9f4d5 on 2026-11-27 in a WSL cft2204 clone (MPFR 4.1.0): `python3 -B hw/test_routine_sweep.py --only build,images --names pown,rootn,compound` gave rc 1, 274 checks, 4 failed, 0 skipped, in 121 s.
+  - The four failures are the checks that say they fail once M3F3 builds compound: the generator's account (compound skipped by name), the rows check (compound's seven n built with no row in ROUTINE_N_DIGESTS, each named), and two RED checks on doctored accounts that the real account now matches.
+  - The hw/ lines that M3F3's entry lists as turning false at this merge belong with them.
+  - **Parcel M3CR adds compound's seven rows and rewrites those checks and lines. Its merge goes in the same push,** as M3NR's did with M3F2's.
+- **The 12,000-lane runs at the port** (`pow-pools --fn compound --formats fp32 --seq` and `pow-bound --fn compound --formats fp32`) were not taken. The model's runs of fixB at M3XN2 stand for the instructions, which equal the model's by dag digest in all 80 configurations.
+
+**Before the push:** Not yet. Parcel M3CR's merge, then, at the push's tip, the box gate and the hip stage on both GPUs.
