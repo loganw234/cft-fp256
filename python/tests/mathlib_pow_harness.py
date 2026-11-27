@@ -4782,3 +4782,783 @@ def red_checks_tw_n(plant, fn="pown", n=3, rnds=(RNE,), region_count=6,
     for c in not_run:
         del red[c]
     return red, not_run
+
+
+# ---- fp32: compound (parcel M3F3) ----
+#
+# compound at fp32 is the triple word of pown's n-keyed core with log1p's
+# logarithm, M3XN2's fixB (docs/studies/m3/pw32c.py). The harness below is a
+# set of tables and wrappers of its own, beside M3F2's (which stay as they are:
+# REGION_NAMES_TW_N, REGION_LANES_TW_N, TW_N_FUNS and the rest are read by the
+# checks of pown and rootn and by seq_check and mathlib_runs, none of which
+# may meet a name or a key it does not know): every pin is the MODEL's
+# (pw32c.build with variant "fixB": its dag digests, instruction counts, live
+# counts, highest registers, Fast2Sum and TwoSum counts, and the marks it
+# counts on the pool's lanes and the specials' row), typed here as literals,
+# never read from the code under test; the port was shown equal to the model
+# by dag digest, emitted order, words, probes and lanes. The tables the double
+# word's n-keyed checks read BY FORMAT and that have no fp32 key (ZONE_BIG,
+# REGION_LANES, REGION_NAMES) are not read at fp32 for compound: the
+# regions are this section's own, the cint regions (the model's: x =
+# expm1(t ln 2 / n) for t uniform in the main path's range, which regions.py's
+# int branch finds almost none of at a large n) sampled by tw_c_region.
+
+TW_C_FUN = "compound"
+TW_C_NS = _TW_N_COMMON + (2 ** 62 + 2 ** 37 + 1, 0, 1)
+TW_C_CAP_EXTRA_NS = (5, 2 ** 35 + 7)
+CHECKS_TW_C = CHECKS_TW_N
+# the 13 regions of M3F2's tuple and the model's four cint regions, and the
+# plants' region at the three-word n (2^62 + 2^37 + 1, which is not one of the
+# box's 17: the box's cint4611686018427388929 = 2^62 + 1025 is a two-word n)
+REGION_NAMES_TW_C = REGION_NAMES_TW_N + (
+    "cint2147483647", "cint-9223372036854775808", "cint16777217",
+    "cint4611686018427388929", "cint4611686155866341377")
+# the lanes a region at the box's size (pw32c_box.sh `full`: 12,000)
+REGION_LANES_TW_C = 12000
+# a region whose lanes the screens may all take: none of them is a finding,
+# each is NOT MEASURED when it measures nothing (read from the tool's own run
+# of this tree at the sizes the tests use; a region that measures nothing at a
+# larger size is said by the caller)
+BOUND_NO_MAIN_TW_C = {"int31", "int63", "int1099511627776",
+                      "int281474976710657"}
+# the labels of compound's Builds: M3F1's map and parts with the low word's
+_TW_C_PHASE_MAP = ml._POW_TW_C_PHASE_MAP
+_TW_C_PARTS = ml._POW_TW_C_PARTS
+
+
+PINS_TW_C = {
+    ('compound', 'fp32', 'rne', 2): (1063, 138, 32, 'a8be0e30ea567cfc3d59c25cecf9b8d8', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', 2): (1057, 140, 32, '0c8f2be5ebeee9e9497dd85c78b8fe49', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rdn', 2): (1057, 140, 32, 'e0e77c944a68dd27c8b0e943c2a6b601', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rup', 2): (1057, 139, 32, '70a1edd07b71b8a134b185eb0baf46f8', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rmm', 2): (1063, 138, 32, '7fd710a2f90acdf5d9e6c4cc408bf098', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', -2): (1063, 138, 32, 'd953089bfd7a787b3b44cb41fa0f9307', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', -2): (1056, 140, 32, '035c38e7e94b9eb58575c414408ffb71', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rdn', -2): (1056, 140, 32, '31063205743551fd24b3dd58522e9188', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rup', -2): (1056, 139, 32, 'b4313d600bb2b5ad2e17c3b643bf4fca', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rmm', -2): (1063, 138, 32, '221b42ec40d8912c0742e1fa46450185', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 3): (1063, 139, 32, '14f819087d557a95e6f181a6dce12195', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', 3): (1057, 141, 32, '4812cd54b914447840fd3a4237eee16a', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rdn', 3): (1057, 141, 32, 'a66b2afbc1fa2b1f243edb9a0046b5a7', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rup', 3): (1057, 140, 32, '073a108290b1ee45d3fe3d9005aec7f4', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rmm', 3): (1063, 139, 32, '3a0c7993402c851d122778a890d129bc', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', -3): (1063, 139, 32, '3492f37f83a78e4d707dcee3547d532e', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', -3): (1056, 141, 32, '5dd7543d49a413202afca7692c96e622', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rdn', -3): (1056, 141, 32, '8ecb2573e0f486d1df3e440688f3aa7f', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rup', -3): (1056, 140, 32, 'aab5bf7fe821cbd81d6fd26ffc73ed4e', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rmm', -3): (1063, 139, 32, 'd7666dac9825b561fbefe157a4ded3f1', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 17): (1063, 139, 32, '09cd963a6c2f6621ad6edccd7afd42ea', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', 17): (1057, 141, 32, '70b49c58cdfaabd83e7a58d65bead675', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rdn', 17): (1057, 141, 32, 'f1c3fdbd33ea03063ee47bdc6f800f0e', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rup', 17): (1057, 140, 32, 'fe63f779d4c601601d176b0ddb5fe70d', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rmm', 17): (1063, 139, 32, '072c131534ce06bf8b44a58a7c84a591', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 2147483647): (1075, 139, 32, '6a529b491a279b6d2ac7242938b280fc', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rtz', 2147483647): (1069, 141, 32, '858ea61d515f16010e253132037e0859', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rdn', 2147483647): (1069, 141, 32, '02392a4d539b64365ead41467bf6cccd', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rup', 2147483647): (1069, 140, 32, '845bce17b93b3c94818280b3c648a070', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rmm', 2147483647): (1075, 139, 32, 'f6711a4070a5a9d326b28fc137eca613', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rne', -9223372036854775808): (1063, 138, 32, 'a3d71d3c956309f1e9771010bceb6abb', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', -9223372036854775808): (1056, 140, 32, '6e01e953d39ea484a020f510e1942a91', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rdn', -9223372036854775808): (1056, 140, 32, '98e261ff12baba296237517afcb6bbd8', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rup', -9223372036854775808): (1056, 139, 32, '5f8d4b4b8c4a4a94a7ba436801a03098', 'c6d598faedc0035b'),
+    ('compound', 'fp32', 'rmm', -9223372036854775808): (1063, 138, 32, '84f760173bbb5b475854bc21acfdf820', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 1000): (1063, 139, 32, '40d51b9f86c66d4e6a668c2bc7cb54de', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', 1000): (1057, 141, 32, '79802e1f28c2b20969982d09bc3040bc', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rdn', 1000): (1057, 141, 32, '44b8817c7b72659bd0f381d112d51412', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rup', 1000): (1057, 140, 32, '0f06ddf3d9a4a4aa5bc2023b2f16e020', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rmm', 1000): (1063, 139, 32, '798c3bd6cae5ad13f9f0b49a51a12cbd', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 16777217): (1075, 139, 32, '26c72f25ba2c6afecf9788d1cebb17d3', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rtz', 16777217): (1069, 141, 32, '71921faa89b308808595e7779a729a0e', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rdn', 16777217): (1069, 141, 32, '3c7688aeeaeec02177db7a896122d151', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rup', 16777217): (1069, 140, 32, 'df51922b01a124e5cdfcf6bf64ca3fbf', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rmm', 16777217): (1075, 139, 32, '9cff551d2b958c1cc9c3a58122e6949e', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rne', 1099511627776): (1063, 138, 32, '5a2cc080d0babf099b67d3642fbbf8d4', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', 1099511627776): (1057, 140, 32, '0c2675fc3cab0678618f555296437c3e', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rdn', 1099511627776): (1057, 140, 32, '2dc8c3e912f15d29bd90ff18ab7b41cc', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rup', 1099511627776): (1057, 139, 32, 'deb80570a726a8553ed8efb38dc09d24', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rmm', 1099511627776): (1063, 138, 32, '153934b9c038434083b6d691483114f5', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 281474976710657): (1075, 139, 32, '44e81705e6bb33eb779291c63c40bfef', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rtz', 281474976710657): (1069, 141, 32, '1231b9b1705586da1d1bcf91e28d2a98', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rdn', 281474976710657): (1069, 141, 32, '07c90fd6ff34538ec5cdd32c8b88b8c4', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rup', 281474976710657): (1069, 140, 32, 'd243d36bde158d23730a561fa353394b', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rmm', 281474976710657): (1075, 139, 32, 'ed930b64d0cfb0aec0b0c6f95d459801', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rne', 4611686155866341377): (1077, 140, 32, 'aa05e80d298b7e77053fb109b9882a3f', 'f4fa25457a3914eb'),
+    ('compound', 'fp32', 'rtz', 4611686155866341377): (1071, 142, 32, 'f305ddb28d0d4514d74da76c00ad65ae', 'c86135a21bc64424'),
+    ('compound', 'fp32', 'rdn', 4611686155866341377): (1071, 142, 32, 'd153b5c859ab749efaac7bfe5a5dca99', 'c86135a21bc64424'),
+    ('compound', 'fp32', 'rup', 4611686155866341377): (1071, 141, 32, '43aa9faf037a200ff0e9671a12ce3882', 'c86135a21bc64424'),
+    ('compound', 'fp32', 'rmm', 4611686155866341377): (1077, 140, 32, '48ce67ad031369439f9f6ae52cbc6d36', 'f4fa25457a3914eb'),
+    ('compound', 'fp32', 'rne', 0): (9, 8, 3, 'ed7ec804a663a9b5f5ba643562dfbb49', '87852c9d56d2b291'),
+    ('compound', 'fp32', 'rtz', 0): (9, 8, 3, 'ed7ec804a663a9b5f5ba643562dfbb49', '87852c9d56d2b291'),
+    ('compound', 'fp32', 'rdn', 0): (9, 8, 3, 'ed7ec804a663a9b5f5ba643562dfbb49', '87852c9d56d2b291'),
+    ('compound', 'fp32', 'rup', 0): (9, 8, 3, 'ed7ec804a663a9b5f5ba643562dfbb49', '87852c9d56d2b291'),
+    ('compound', 'fp32', 'rmm', 0): (9, 8, 3, 'ed7ec804a663a9b5f5ba643562dfbb49', '87852c9d56d2b291'),
+    ('compound', 'fp32', 'rne', 1): (25, 10, 7, '0fe26a8ea869a5414c18fa8c79c3a057', '6bb06f4f804cd716'),
+    ('compound', 'fp32', 'rtz', 1): (26, 10, 7, '8ed7f32b24eb542b94310408095e6c08', '8b1e2965175a1b97'),
+    ('compound', 'fp32', 'rdn', 1): (26, 10, 7, 'a678ffdde099f61f37b16317357d794e', '8b1e2965175a1b97'),
+    ('compound', 'fp32', 'rup', 1): (26, 10, 7, 'e928420e780d1a629af0e523974f59dd', '8b1e2965175a1b97'),
+    ('compound', 'fp32', 'rmm', 1): (26, 10, 7, '4a61dd09cda371e636b200fbff93a643', '8b1e2965175a1b97'),
+    ('compound', 'fp32', 'rne', 5): (1063, 139, 32, '20b2658d134080282537c48cf2f10466', '580740ad7792380e'),
+    ('compound', 'fp32', 'rtz', 5): (1057, 141, 32, '62a4df95b0116b2c9971517b9c88e99c', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rdn', 5): (1057, 141, 32, 'fc40590898b8a8928cd0b0200f3c486f', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rup', 5): (1057, 140, 32, 'e93fc0f2f4d294bbcb2bb1b23c73d5c6', 'd64b5cc131712aaa'),
+    ('compound', 'fp32', 'rmm', 5): (1063, 139, 32, '38f902e22a75d969d5f2717d7034784a', '580740ad7792380e'),
+    ('compound', 'fp32', 'rne', 34359738375): (1075, 140, 32, '262b22af83a41623816f553d5773d5c6', 'd9b6b2e67617dad2'),
+    ('compound', 'fp32', 'rtz', 34359738375): (1069, 142, 32, '3d13e76a9997c12cda200d500e356053', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rdn', 34359738375): (1069, 142, 32, '66d2e08a5e2b3eb800787166515a68dd', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rup', 34359738375): (1069, 141, 32, 'b6d1d7708b1a4fd6ed7daa2dbd222792', 'cca14486c7c4d2e1'),
+    ('compound', 'fp32', 'rmm', 34359738375): (1075, 140, 32, '4e2ceddca2489d7a25cd970abcbc50d1', 'd9b6b2e67617dad2'),
+}
+EFT_TW_C = {
+    ('compound', 'fp32', 2): (61, 62),
+    ('compound', 'fp32', -2): (61, 62),
+    ('compound', 'fp32', 3): (61, 62),
+    ('compound', 'fp32', -3): (61, 62),
+    ('compound', 'fp32', 17): (61, 62),
+    ('compound', 'fp32', 2147483647): (63, 62),
+    ('compound', 'fp32', -9223372036854775808): (61, 62),
+    ('compound', 'fp32', 1000): (61, 62),
+    ('compound', 'fp32', 16777217): (63, 62),
+    ('compound', 'fp32', 1099511627776): (61, 62),
+    ('compound', 'fp32', 281474976710657): (63, 62),
+    ('compound', 'fp32', 4611686155866341377): (63, 62),
+    ('compound', 'fp32', 0): (0, 0),
+    ('compound', 'fp32', 1): (0, 1),
+    ('compound', 'fp32', 5): (61, 62),
+    ('compound', 'fp32', 34359738375): (63, 62),
+}
+DIGESTS_TW_C = {
+    ('compound', 2, 'rne'): ('a8be0e30ea567cfc3d59c25cecf9b8d81c69f6cbc41cce6f039541a318535b3f', 'a8be0e30ea567cfc3d59c25cecf9b8d81c69f6cbc41cce6f039541a318535b3f', '346de2f5fc9cf8468b3ac708a506743e4644a6323aac032e461fc1f85a547784'),
+    ('compound', 2, 'rtz'): ('0c8f2be5ebeee9e9497dd85c78b8fe49adb7b7e7c13bde6970bec2c0f8fdaab4', '0c8f2be5ebeee9e9497dd85c78b8fe49adb7b7e7c13bde6970bec2c0f8fdaab4', '86ddafd707019434db04ecd7f886d505eafa96db02a470c7934fd51f54fa0c58'),
+    ('compound', 2, 'rdn'): ('e0e77c944a68dd27c8b0e943c2a6b601be212e5d24074753d2fa879dc5ece744', 'e0e77c944a68dd27c8b0e943c2a6b601be212e5d24074753d2fa879dc5ece744', 'd61e5c4b54f0a47e7f4a9dc9f88717c4af9029ed794c8fd177c34eb2bc34e273'),
+    ('compound', 2, 'rup'): ('70a1edd07b71b8a134b185eb0baf46f80774bdd5adda39b3bf801f3ad44a0fbb', '70a1edd07b71b8a134b185eb0baf46f80774bdd5adda39b3bf801f3ad44a0fbb', '9ca9f0d5fd0d083a073fd5b97bceb255b9d69ff313b6d95b78f346cbbe9dca02'),
+    ('compound', 2, 'rmm'): ('7fd710a2f90acdf5d9e6c4cc408bf09857a2bf7218267a52456625fc061b38e3', '7fd710a2f90acdf5d9e6c4cc408bf09857a2bf7218267a52456625fc061b38e3', '06874e03bdeb6962a89224431a9c444425f46d7474fe3b25d694480588b8aadb'),
+    ('compound', -2, 'rne'): ('d953089bfd7a787b3b44cb41fa0f930799cb634840f6c4867896f2d68196625e', 'd953089bfd7a787b3b44cb41fa0f930799cb634840f6c4867896f2d68196625e', 'b5707f9bed8b969b0255b1c88b35d0709097ccc66a95a59a64c4288676cb3ac4'),
+    ('compound', -2, 'rtz'): ('035c38e7e94b9eb58575c414408ffb71f80bf2b04cee2c51e303611d8945d4c6', '035c38e7e94b9eb58575c414408ffb71f80bf2b04cee2c51e303611d8945d4c6', 'c7a7358a37066f6ddeac005ccdc3271713955b3cf872306b3f6bd0a6c3595be3'),
+    ('compound', -2, 'rdn'): ('31063205743551fd24b3dd58522e9188d9891728cd425419a71961b7da1ce0c9', '31063205743551fd24b3dd58522e9188d9891728cd425419a71961b7da1ce0c9', 'e25a0164dfbcd71304a60755350b62629ef43af0cddb35f80a9a1250e0c3ce1f'),
+    ('compound', -2, 'rup'): ('b4313d600bb2b5ad2e17c3b643bf4fcae32d46f5eebf7fa97251c4bf74a541b6', 'b4313d600bb2b5ad2e17c3b643bf4fcae32d46f5eebf7fa97251c4bf74a541b6', '3a4bdb50c9677f68190e426a558848da3fae04b2138d756d14cf294e4e16012a'),
+    ('compound', -2, 'rmm'): ('221b42ec40d8912c0742e1fa46450185f4a4925eb6805d2756c2f1b2bda5d410', '221b42ec40d8912c0742e1fa46450185f4a4925eb6805d2756c2f1b2bda5d410', '6a432c741e184fe2c438f45a3a2e0dad75d704b0d243fca5f6180cabba8eea4c'),
+    ('compound', 3, 'rne'): ('14f819087d557a95e6f181a6dce12195f7861b9598c869ea73cc64aa2ce9c718', '14f819087d557a95e6f181a6dce12195f7861b9598c869ea73cc64aa2ce9c718', 'd893d5b909547816e003f158b2c21d9a27f5f321d2e7ef761cd8ffc144e920c6'),
+    ('compound', 3, 'rtz'): ('4812cd54b914447840fd3a4237eee16aca8d6ebc4858cdacbea7072f3cdba2b8', '4812cd54b914447840fd3a4237eee16aca8d6ebc4858cdacbea7072f3cdba2b8', '5586e71616f78259bf2f07bc8394b98cef1ae087dd489034298c477cc43c01ef'),
+    ('compound', 3, 'rdn'): ('a66b2afbc1fa2b1f243edb9a0046b5a74ee1838397521b0c5fa9dadc1abd8410', 'a66b2afbc1fa2b1f243edb9a0046b5a74ee1838397521b0c5fa9dadc1abd8410', '66fbc79f60f24496ddbc33dc0bbc0096029143877bab0e873f4f70d561bd80fd'),
+    ('compound', 3, 'rup'): ('073a108290b1ee45d3fe3d9005aec7f4d7dd9e94ca4d11a93eb46a3de7aa4458', '073a108290b1ee45d3fe3d9005aec7f4d7dd9e94ca4d11a93eb46a3de7aa4458', 'ab7e023cbc51750e85804c8714422a8c2cde4524d5e57baa8de397ed33cbc85e'),
+    ('compound', 3, 'rmm'): ('3a0c7993402c851d122778a890d129bc6797d52bcf73e48916c9b1ac4b115e1e', '3a0c7993402c851d122778a890d129bc6797d52bcf73e48916c9b1ac4b115e1e', '6ef77f5599de02aa778578f18d29ecf7c1015031a394916da77f48d51d1e01ef'),
+    ('compound', -3, 'rne'): ('3492f37f83a78e4d707dcee3547d532e0302554c9d21ed4feffbda5949b032fe', '3492f37f83a78e4d707dcee3547d532e0302554c9d21ed4feffbda5949b032fe', '8d0b3234eb780c35e91796bff309ee1331f8be39f13e82b372c825d9c86dce82'),
+    ('compound', -3, 'rtz'): ('5dd7543d49a413202afca7692c96e6221bd289818d782dd231af231993c293a7', '5dd7543d49a413202afca7692c96e6221bd289818d782dd231af231993c293a7', 'ffad1c2a575ee5e4151d4f7f924ab8134ae67b778d95627f8e59fb7cd6208b24'),
+    ('compound', -3, 'rdn'): ('8ecb2573e0f486d1df3e440688f3aa7ffac382bcdb847d4f01694e794585a3e9', '8ecb2573e0f486d1df3e440688f3aa7ffac382bcdb847d4f01694e794585a3e9', '33f4473033fbb8a44ad4418b04a35d9c8b7de6564bde65203193f4676642d660'),
+    ('compound', -3, 'rup'): ('aab5bf7fe821cbd81d6fd26ffc73ed4e77086894b9392106c0d53e18b98c05b5', 'aab5bf7fe821cbd81d6fd26ffc73ed4e77086894b9392106c0d53e18b98c05b5', '096043bdfdca8116999cbe2d1670cf296cb79c59328c3e58cf84d7d552ef7b89'),
+    ('compound', -3, 'rmm'): ('d7666dac9825b561fbefe157a4ded3f11b563ed52eba30921a4e483c51334db7', 'd7666dac9825b561fbefe157a4ded3f11b563ed52eba30921a4e483c51334db7', '4b7889c06a38e1f074c621674e15fd2ad192a82263e0fa502698b2d464ec7bde'),
+    ('compound', 17, 'rne'): ('09cd963a6c2f6621ad6edccd7afd42eaabcd1cbb49e8b20b5f9ee2c8c21be5e4', '09cd963a6c2f6621ad6edccd7afd42eaabcd1cbb49e8b20b5f9ee2c8c21be5e4', '9295ded073c0004ed23a28c840a10d084b0d6bee86ce06f2b436bcf93ed376e7'),
+    ('compound', 17, 'rtz'): ('70b49c58cdfaabd83e7a58d65bead6758036c8a695a4d7eca4ab026f5c8ab9c6', '70b49c58cdfaabd83e7a58d65bead6758036c8a695a4d7eca4ab026f5c8ab9c6', 'ebd50f85f0532e53d74b1760a11ad287b532ab935711caa1e90ccb487d88d48c'),
+    ('compound', 17, 'rdn'): ('f1c3fdbd33ea03063ee47bdc6f800f0e2cace1daf2ff9f91e118e18cf2fbfdeb', 'f1c3fdbd33ea03063ee47bdc6f800f0e2cace1daf2ff9f91e118e18cf2fbfdeb', '8a5651ce7b0c4c352714eb665979edec34f82c67f105dd7dbe824958ffd5d679'),
+    ('compound', 17, 'rup'): ('fe63f779d4c601601d176b0ddb5fe70d75656a42ef870232740c26ea9b3bac6a', 'fe63f779d4c601601d176b0ddb5fe70d75656a42ef870232740c26ea9b3bac6a', 'b313c37138140542cf216d3a07824ea51e2b7ca06be38bc323bd69797c0de472'),
+    ('compound', 17, 'rmm'): ('072c131534ce06bf8b44a58a7c84a5916d04671ba1e68cb97cc19950dcc57530', '072c131534ce06bf8b44a58a7c84a5916d04671ba1e68cb97cc19950dcc57530', 'e8086d12f9eb0731b15bcafd07f56e816a1184e6e802589116d3cfb51807b8ff'),
+    ('compound', 2147483647, 'rne'): ('6a529b491a279b6d2ac7242938b280fc5cf630fd178c593066a20b214f72102b', '6a529b491a279b6d2ac7242938b280fc5cf630fd178c593066a20b214f72102b', 'fd63ddbd04b8e436e86d0afa23491280535b0e6db1b3a31ad9e9453d35431db6'),
+    ('compound', 2147483647, 'rtz'): ('858ea61d515f16010e253132037e085943d7337b1eca9fbae51fa50c3e1a270b', '858ea61d515f16010e253132037e085943d7337b1eca9fbae51fa50c3e1a270b', 'e31b9cabffa4eaf9b01ff2db521accba9550da9eecfe0f0a0973a38d65f79aa3'),
+    ('compound', 2147483647, 'rdn'): ('02392a4d539b64365ead41467bf6cccd35c5f8d35837480c4d2abc6fee21ce71', '02392a4d539b64365ead41467bf6cccd35c5f8d35837480c4d2abc6fee21ce71', 'e897fdb507f4fb72b63650fb45efb6e8d98dd89d98878c7daadb67f8752ee99e'),
+    ('compound', 2147483647, 'rup'): ('845bce17b93b3c94818280b3c648a0707f2b5f1815e119a29f81612495c536a6', '845bce17b93b3c94818280b3c648a0707f2b5f1815e119a29f81612495c536a6', '76cded12a5695f9600087bb673efae482527ebdc61d4af9b5ac2e758f3d9cef3'),
+    ('compound', 2147483647, 'rmm'): ('f6711a4070a5a9d326b28fc137eca613e5e3e0b8284552858312bf2bf3f25cec', 'f6711a4070a5a9d326b28fc137eca613e5e3e0b8284552858312bf2bf3f25cec', '6ce8498c00f18398b3ebcca8cc477e08f0b5b443da3bb3b5bdb57ed5502bfca1'),
+    ('compound', -9223372036854775808, 'rne'): ('a3d71d3c956309f1e9771010bceb6abb857a133d98f90f3335ec14be7536b2fc', 'a3d71d3c956309f1e9771010bceb6abb857a133d98f90f3335ec14be7536b2fc', '5fe380d05b3f88a9ce7be746e237a138bc78979d86a3a8aa4f207eb31c8fe54b'),
+    ('compound', -9223372036854775808, 'rtz'): ('6e01e953d39ea484a020f510e1942a91c714148f655616b021f94ea438388667', '6e01e953d39ea484a020f510e1942a91c714148f655616b021f94ea438388667', '751a032ff435741894558b9505711839eca5839c54a4085b8acc7df0c0d72f8e'),
+    ('compound', -9223372036854775808, 'rdn'): ('98e261ff12baba296237517afcb6bbd8f1437a2ddd74c4a10a77a284f76ef51a', '98e261ff12baba296237517afcb6bbd8f1437a2ddd74c4a10a77a284f76ef51a', 'ae94e7d05620e87d0664fee8d73a546d6a41eac14ec370d074b16725510f134d'),
+    ('compound', -9223372036854775808, 'rup'): ('5f8d4b4b8c4a4a94a7ba436801a030986b35790e6c7b414b9f0ed103f2de5764', '5f8d4b4b8c4a4a94a7ba436801a030986b35790e6c7b414b9f0ed103f2de5764', '64c978dcee7426e97440e8b19cb1c75a93263885ff4253d22cf506ff05da5bea'),
+    ('compound', -9223372036854775808, 'rmm'): ('84f760173bbb5b475854bc21acfdf820b510da8c1ff5c41db30de238c2adf878', '84f760173bbb5b475854bc21acfdf820b510da8c1ff5c41db30de238c2adf878', '2da4749ae806cafe8807fdcabc5145d745459396dcb1279adc29661186c35793'),
+    ('compound', 1000, 'rne'): ('40d51b9f86c66d4e6a668c2bc7cb54de83bf51aa64e6cccfac0c248cc6a43087', '40d51b9f86c66d4e6a668c2bc7cb54de83bf51aa64e6cccfac0c248cc6a43087', '1938cb1019a7742dac0d89c609f2c3686ab213dd2cb118931fcfe3c1c520ea4c'),
+    ('compound', 1000, 'rtz'): ('79802e1f28c2b20969982d09bc3040bc94b2d4b1f9ab5bb9c6421d6ee77eac51', '79802e1f28c2b20969982d09bc3040bc94b2d4b1f9ab5bb9c6421d6ee77eac51', '9f02ef584ad32d93c9f6511deff24fbc95e81ec715acbcf93701d4f117978b3b'),
+    ('compound', 1000, 'rdn'): ('44b8817c7b72659bd0f381d112d514122fa9de37d03ac221f37aad1f3e82d4f2', '44b8817c7b72659bd0f381d112d514122fa9de37d03ac221f37aad1f3e82d4f2', '23ab502033559f71e8e4a1770c4b065b1958a1b0e080b6231c230271f4995938'),
+    ('compound', 1000, 'rup'): ('0f06ddf3d9a4a4aa5bc2023b2f16e0202af7376de5a1cd9744410dfa3e1fa3f2', '0f06ddf3d9a4a4aa5bc2023b2f16e0202af7376de5a1cd9744410dfa3e1fa3f2', '64bc59532014029472341cc5f2a5cf74389babacb1da00f20529ac72983481d8'),
+    ('compound', 1000, 'rmm'): ('798c3bd6cae5ad13f9f0b49a51a12cbd435a83fcc08b6f2131f8bbfa8d8d1dc2', '798c3bd6cae5ad13f9f0b49a51a12cbd435a83fcc08b6f2131f8bbfa8d8d1dc2', '06c1666f6c415c893b6b094592b1636136b9a94a3f1c71066827354106f81b05'),
+    ('compound', 16777217, 'rne'): ('26c72f25ba2c6afecf9788d1cebb17d38c08893e3ab83dbfa813d93d25e9945b', '26c72f25ba2c6afecf9788d1cebb17d38c08893e3ab83dbfa813d93d25e9945b', '0f25b12fa00f8b6293a62d4e2c1f50e4756c5a798ce9d0a49b987a3920856af8'),
+    ('compound', 16777217, 'rtz'): ('71921faa89b308808595e7779a729a0ee9cd23f3f0221ada774b7327fbfc3fb3', '71921faa89b308808595e7779a729a0ee9cd23f3f0221ada774b7327fbfc3fb3', '90f20b6fd99b7208df72d2f4edb19dbd3f9701d13ca41af800ad8c8683313d92'),
+    ('compound', 16777217, 'rdn'): ('3c7688aeeaeec02177db7a896122d15161e0b88d3bee5856f898bc3dfa7c24a0', '3c7688aeeaeec02177db7a896122d15161e0b88d3bee5856f898bc3dfa7c24a0', 'dcc6e47f4da553d2bcb86b02b146c35edc149784dbd7ea2520a71439ab2a2df7'),
+    ('compound', 16777217, 'rup'): ('df51922b01a124e5cdfcf6bf64ca3fbf06277be0c2ea0ba9f5901548276e9156', 'df51922b01a124e5cdfcf6bf64ca3fbf06277be0c2ea0ba9f5901548276e9156', '964cc5b50fdbeb8089b3165515bc2424952e61250377a0ba49e773d787051c45'),
+    ('compound', 16777217, 'rmm'): ('9cff551d2b958c1cc9c3a58122e6949eecac40c03ebca3811ce5c93549240267', '9cff551d2b958c1cc9c3a58122e6949eecac40c03ebca3811ce5c93549240267', 'cf08ef0120fff5d8fa3eee9255673578de68dffb429bda8341b184d32fb256c3'),
+    ('compound', 1099511627776, 'rne'): ('5a2cc080d0babf099b67d3642fbbf8d48b45c84ea16af0223bec38ad60eaf903', '5a2cc080d0babf099b67d3642fbbf8d48b45c84ea16af0223bec38ad60eaf903', '0a61bcd3c6a75074653d893e8915f097c90bcaec432fa554c39d7bfed12054c5'),
+    ('compound', 1099511627776, 'rtz'): ('0c2675fc3cab0678618f555296437c3e9571fef65e0f2e33d12a5fa94526d84e', '0c2675fc3cab0678618f555296437c3e9571fef65e0f2e33d12a5fa94526d84e', '8acb9c3495a1924834a0e0a68d2bf167ef875127e583c69ef67530bc5745dc86'),
+    ('compound', 1099511627776, 'rdn'): ('2dc8c3e912f15d29bd90ff18ab7b41cc2ea27b60a6e7e8a7c6a6e6e42832063d', '2dc8c3e912f15d29bd90ff18ab7b41cc2ea27b60a6e7e8a7c6a6e6e42832063d', '17060370398c59649bc36bf98466d4206aa6b0412bb77e4b44858cb14ce07203'),
+    ('compound', 1099511627776, 'rup'): ('deb80570a726a8553ed8efb38dc09d24ea55df468ced1d79a75f99a26419af1b', 'deb80570a726a8553ed8efb38dc09d24ea55df468ced1d79a75f99a26419af1b', 'ad94590901e8fcffb79460cc261553822c3a17cc8a850ad3117b2f05b18336fe'),
+    ('compound', 1099511627776, 'rmm'): ('153934b9c038434083b6d691483114f5e9a8d52e2a548924c74b852180b62f60', '153934b9c038434083b6d691483114f5e9a8d52e2a548924c74b852180b62f60', '87cf97d7aed31fc13f2f362b5b79dfc06e634b488677463fa84c6a9b1d95a63e'),
+    ('compound', 281474976710657, 'rne'): ('44e81705e6bb33eb779291c63c40bfef2497db201476ed52eb2ecb943fd39c5c', '44e81705e6bb33eb779291c63c40bfef2497db201476ed52eb2ecb943fd39c5c', '17fdd175c83cb64d8a7bda247c42dd93bbab83f363882b3ee4ea6343b7e5aaf5'),
+    ('compound', 281474976710657, 'rtz'): ('1231b9b1705586da1d1bcf91e28d2a980dd0b618cacf8a4dbe67eb7106ffadd5', '1231b9b1705586da1d1bcf91e28d2a980dd0b618cacf8a4dbe67eb7106ffadd5', '0efb623e15e848e727774b37a13a880859ccc5fb216b96e4c9065328e28db084'),
+    ('compound', 281474976710657, 'rdn'): ('07c90fd6ff34538ec5cdd32c8b88b8c49f4aa658141d68aaa02e7087c2fcda9f', '07c90fd6ff34538ec5cdd32c8b88b8c49f4aa658141d68aaa02e7087c2fcda9f', '71301e0bad4b8063e70186e541a4fcf4450cf9976a9d1d518c5edf8c736e5d7a'),
+    ('compound', 281474976710657, 'rup'): ('d243d36bde158d23730a561fa353394bbb7f765c3d706de33d84a8ad4be0e2d7', 'd243d36bde158d23730a561fa353394bbb7f765c3d706de33d84a8ad4be0e2d7', '5d376c6d9559983ba5c56b81b690b82bfa0b2873cb96982396d201bd61c99e93'),
+    ('compound', 281474976710657, 'rmm'): ('ed930b64d0cfb0aec0b0c6f95d459801a8c038894eaca44e57ccc88eb9b076ee', 'ed930b64d0cfb0aec0b0c6f95d459801a8c038894eaca44e57ccc88eb9b076ee', '876cdb6311dd36855419f6425f928e153231ecd324a87303dd10589649a033b6'),
+    ('compound', 4611686155866341377, 'rne'): ('aa05e80d298b7e77053fb109b9882a3f1a04fc3971179f9607c30136f6133662', 'aa05e80d298b7e77053fb109b9882a3f1a04fc3971179f9607c30136f6133662', '76d8d86c7d51cf5fe8a073e7074dff38b46cfcb379150136b629ea5102e72a04'),
+    ('compound', 4611686155866341377, 'rtz'): ('f305ddb28d0d4514d74da76c00ad65ae3d6bbba3ab950677e7f159024e4450f2', 'f305ddb28d0d4514d74da76c00ad65ae3d6bbba3ab950677e7f159024e4450f2', 'ff4fb7f925d5bb298f906bdba06f5e78d14b32b17590aced922bd8784f1b1b73'),
+    ('compound', 4611686155866341377, 'rdn'): ('d153b5c859ab749efaac7bfe5a5dca99a97e38e76af735293b9cd1cec8233042', 'd153b5c859ab749efaac7bfe5a5dca99a97e38e76af735293b9cd1cec8233042', '2311e73af789a864c58f890fc2e175504222509bf3707e9949acdd2b716156ac'),
+    ('compound', 4611686155866341377, 'rup'): ('43aa9faf037a200ff0e9671a12ce38829eba998abb843e35cfab8e3b0e9df44d', '43aa9faf037a200ff0e9671a12ce38829eba998abb843e35cfab8e3b0e9df44d', '8c80c0bfd10518e2f16972c2bf9a9132b42ad10a91e87c10ff9ee1d5b277ca51'),
+    ('compound', 4611686155866341377, 'rmm'): ('48ce67ad031369439f9f6ae52cbc6d362b9d237b5e2132954af149b9a9ae365d', '48ce67ad031369439f9f6ae52cbc6d362b9d237b5e2132954af149b9a9ae365d', 'f763d7cc87cbbd37aa8f55633709a17e6c36357721117c2cb886819f639e7339'),
+    ('compound', 0, 'rne'): ('ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'b5849d2d7a244829ce9f00e9e7778c408d76f60f67c76e73b926da3a9e8b847f'),
+    ('compound', 0, 'rtz'): ('ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'b5849d2d7a244829ce9f00e9e7778c408d76f60f67c76e73b926da3a9e8b847f'),
+    ('compound', 0, 'rdn'): ('ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'b5849d2d7a244829ce9f00e9e7778c408d76f60f67c76e73b926da3a9e8b847f'),
+    ('compound', 0, 'rup'): ('ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'b5849d2d7a244829ce9f00e9e7778c408d76f60f67c76e73b926da3a9e8b847f'),
+    ('compound', 0, 'rmm'): ('ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'ed7ec804a663a9b5f5ba643562dfbb4940966185082c60fb90d5310dad93ca33', 'b5849d2d7a244829ce9f00e9e7778c408d76f60f67c76e73b926da3a9e8b847f'),
+    ('compound', 1, 'rne'): ('0fe26a8ea869a5414c18fa8c79c3a057dcb21624d347d11588e81f1f977d6927', '0fe26a8ea869a5414c18fa8c79c3a057dcb21624d347d11588e81f1f977d6927', '8ece27dea1512e289ba1ceed5fb0d41855684a28d065b17174ba929024517df7'),
+    ('compound', 1, 'rtz'): ('8ed7f32b24eb542b94310408095e6c083640b8b6ff539d3a7b17955e59236fac', '8ed7f32b24eb542b94310408095e6c083640b8b6ff539d3a7b17955e59236fac', '6da556ade086ccb25c019a0a67c7d421892f9d86962fa9eabcb98f83a45e0783'),
+    ('compound', 1, 'rdn'): ('a678ffdde099f61f37b16317357d794e23cc04c754f9657dfa7838eebceb80f6', 'a678ffdde099f61f37b16317357d794e23cc04c754f9657dfa7838eebceb80f6', '2e1e77674cfe81b72f519d45cbb0e4f0b718f3b190e140b3a7dae1845a4138d1'),
+    ('compound', 1, 'rup'): ('e928420e780d1a629af0e523974f59ddb40916ec9220c0e091a0beb10dca9858', 'e928420e780d1a629af0e523974f59ddb40916ec9220c0e091a0beb10dca9858', 'e67a25ea125f23dedc5610f8e181910cc6797c514e0d10fb2b9a0dbc0fababbd'),
+    ('compound', 1, 'rmm'): ('4a61dd09cda371e636b200fbff93a643aafaf5393b8551bb679d63851231242a', '4a61dd09cda371e636b200fbff93a643aafaf5393b8551bb679d63851231242a', 'cf1c0ee38efdd2ed545ccd9ee804288442d10a9fa062cd202c73984fb768d07c'),
+    ('compound', 5, 'rne'): ('20b2658d134080282537c48cf2f10466b82722ad088147b4820f2fa6ca221fdf', '20b2658d134080282537c48cf2f10466b82722ad088147b4820f2fa6ca221fdf', '7670a0f801f693580182cede1a5cc619513d839d0d4add77d262c935a1767643'),
+    ('compound', 5, 'rtz'): ('62a4df95b0116b2c9971517b9c88e99c5cff6c99b190472ef1e1358ce1e544b7', '62a4df95b0116b2c9971517b9c88e99c5cff6c99b190472ef1e1358ce1e544b7', '04ecbb2db2b6a070e35b63d3f84ae8af54f3449b40f25a798b44e4ffc4b04331'),
+    ('compound', 5, 'rdn'): ('fc40590898b8a8928cd0b0200f3c486fe4616cf6936641281a48f383d2cb61de', 'fc40590898b8a8928cd0b0200f3c486fe4616cf6936641281a48f383d2cb61de', 'c82d3befad9a48c792ec73efddb2093858ee4ed6bb1997c313f037693f4fdbd3'),
+    ('compound', 5, 'rup'): ('e93fc0f2f4d294bbcb2bb1b23c73d5c61273818c0019d977fa520ee42e9f52c7', 'e93fc0f2f4d294bbcb2bb1b23c73d5c61273818c0019d977fa520ee42e9f52c7', '45d17f3faa3e5813a7e62aa9dabd4541d4c04e3a911d943f9c05a469b1a03dda'),
+    ('compound', 5, 'rmm'): ('38f902e22a75d969d5f2717d7034784a5e72b2defbf426c2b4e332c5394240f6', '38f902e22a75d969d5f2717d7034784a5e72b2defbf426c2b4e332c5394240f6', '3391463e45cf3a14eb87dd23bc66b25f74ade30471cbc6af6ad5c909e6178c24'),
+    ('compound', 34359738375, 'rne'): ('262b22af83a41623816f553d5773d5c67441f004a25e06581ea7ee6803748371', '262b22af83a41623816f553d5773d5c67441f004a25e06581ea7ee6803748371', 'bab2027d18f1a645bc2a225f3023d4fee03efda9eed5f46fe036526f96ade9af'),
+    ('compound', 34359738375, 'rtz'): ('3d13e76a9997c12cda200d500e3560535b72848fc85d62035f9bda9d8e3c807a', '3d13e76a9997c12cda200d500e3560535b72848fc85d62035f9bda9d8e3c807a', '827c480fe91eda2180291f19de4a805e5428e297f7dbb79711b90d7c1a175a0b'),
+    ('compound', 34359738375, 'rdn'): ('66d2e08a5e2b3eb800787166515a68dd3c03d008bbf738ef9053eb7c41ad9f5b', '66d2e08a5e2b3eb800787166515a68dd3c03d008bbf738ef9053eb7c41ad9f5b', 'b7919dd82cd3ed9f51c8776346e473f6585d7c0422c9422b3ce1881e325fba91'),
+    ('compound', 34359738375, 'rup'): ('b6d1d7708b1a4fd6ed7daa2dbd2227924e75218d7bb04796714c8eec529fa34b', 'b6d1d7708b1a4fd6ed7daa2dbd2227924e75218d7bb04796714c8eec529fa34b', '5afae4c980dd966ac305b698c209b2327a9ee257df26eb1d7dc11b8f7544e483'),
+    ('compound', 34359738375, 'rmm'): ('4e2ceddca2489d7a25cd970abcbc50d13d044fc6cf7d0ee22fd75fc0649ec8a4', '4e2ceddca2489d7a25cd970abcbc50d13d044fc6cf7d0ee22fd75fc0649ec8a4', 'afb922ae343d9f7ef28ad263aa7e3e9d7fe9f8868158c6d687fe71f827428b5b'),
+}
+REG_TOP_TW_C = {
+    ('compound', 2, 'rne'): 31,
+    ('compound', 2, 'rtz'): 31,
+    ('compound', 2, 'rdn'): 31,
+    ('compound', 2, 'rup'): 31,
+    ('compound', 2, 'rmm'): 31,
+    ('compound', -2, 'rne'): 31,
+    ('compound', -2, 'rtz'): 31,
+    ('compound', -2, 'rdn'): 31,
+    ('compound', -2, 'rup'): 31,
+    ('compound', -2, 'rmm'): 31,
+    ('compound', 3, 'rne'): 31,
+    ('compound', 3, 'rtz'): 31,
+    ('compound', 3, 'rdn'): 31,
+    ('compound', 3, 'rup'): 31,
+    ('compound', 3, 'rmm'): 31,
+    ('compound', -3, 'rne'): 31,
+    ('compound', -3, 'rtz'): 31,
+    ('compound', -3, 'rdn'): 31,
+    ('compound', -3, 'rup'): 31,
+    ('compound', -3, 'rmm'): 31,
+    ('compound', 17, 'rne'): 31,
+    ('compound', 17, 'rtz'): 31,
+    ('compound', 17, 'rdn'): 31,
+    ('compound', 17, 'rup'): 31,
+    ('compound', 17, 'rmm'): 31,
+    ('compound', 2147483647, 'rne'): 31,
+    ('compound', 2147483647, 'rtz'): 31,
+    ('compound', 2147483647, 'rdn'): 31,
+    ('compound', 2147483647, 'rup'): 31,
+    ('compound', 2147483647, 'rmm'): 31,
+    ('compound', -9223372036854775808, 'rne'): 31,
+    ('compound', -9223372036854775808, 'rtz'): 31,
+    ('compound', -9223372036854775808, 'rdn'): 31,
+    ('compound', -9223372036854775808, 'rup'): 31,
+    ('compound', -9223372036854775808, 'rmm'): 31,
+    ('compound', 1000, 'rne'): 31,
+    ('compound', 1000, 'rtz'): 31,
+    ('compound', 1000, 'rdn'): 31,
+    ('compound', 1000, 'rup'): 31,
+    ('compound', 1000, 'rmm'): 31,
+    ('compound', 16777217, 'rne'): 31,
+    ('compound', 16777217, 'rtz'): 31,
+    ('compound', 16777217, 'rdn'): 31,
+    ('compound', 16777217, 'rup'): 31,
+    ('compound', 16777217, 'rmm'): 31,
+    ('compound', 1099511627776, 'rne'): 31,
+    ('compound', 1099511627776, 'rtz'): 31,
+    ('compound', 1099511627776, 'rdn'): 31,
+    ('compound', 1099511627776, 'rup'): 31,
+    ('compound', 1099511627776, 'rmm'): 31,
+    ('compound', 281474976710657, 'rne'): 31,
+    ('compound', 281474976710657, 'rtz'): 31,
+    ('compound', 281474976710657, 'rdn'): 31,
+    ('compound', 281474976710657, 'rup'): 31,
+    ('compound', 281474976710657, 'rmm'): 31,
+    ('compound', 4611686155866341377, 'rne'): 31,
+    ('compound', 4611686155866341377, 'rtz'): 31,
+    ('compound', 4611686155866341377, 'rdn'): 31,
+    ('compound', 4611686155866341377, 'rup'): 31,
+    ('compound', 4611686155866341377, 'rmm'): 31,
+    ('compound', 0, 'rne'): 2,
+    ('compound', 0, 'rtz'): 2,
+    ('compound', 0, 'rdn'): 2,
+    ('compound', 0, 'rup'): 2,
+    ('compound', 0, 'rmm'): 2,
+    ('compound', 1, 'rne'): 6,
+    ('compound', 1, 'rtz'): 6,
+    ('compound', 1, 'rdn'): 6,
+    ('compound', 1, 'rup'): 6,
+    ('compound', 1, 'rmm'): 6,
+    ('compound', 5, 'rne'): 31,
+    ('compound', 5, 'rtz'): 31,
+    ('compound', 5, 'rdn'): 31,
+    ('compound', 5, 'rup'): 31,
+    ('compound', 5, 'rmm'): 31,
+    ('compound', 34359738375, 'rne'): 31,
+    ('compound', 34359738375, 'rtz'): 31,
+    ('compound', 34359738375, 'rdn'): 31,
+    ('compound', 34359738375, 'rup'): 31,
+    ('compound', 34359738375, 'rmm'): 31,
+}
+POOL_MARKS_TW_C = {
+    ('compound', 'fp32', 2): {'rne': 21, 'rtz': 20, 'rdn': 20, 'rup': 20, 'rmm': 21},
+    ('compound', 'fp32', -2): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 3): {'rne': 11, 'rtz': 10, 'rdn': 10, 'rup': 10, 'rmm': 11},
+    ('compound', 'fp32', -3): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 17): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 2147483647): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', -9223372036854775808): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 1000): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 16777217): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 1099511627776): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 281474976710657): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 4611686155866341377): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 0): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 1): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+    ('compound', 'fp32', 5): {'rne': 3, 'rtz': 3, 'rdn': 3, 'rup': 3, 'rmm': 3},
+    ('compound', 'fp32', 34359738375): {'rne': 0, 'rtz': 0, 'rdn': 0, 'rup': 0, 'rmm': 0},
+}
+SPECIAL_MARKS_TW_C = {
+    ('compound', 'fp32', 2): (1, 1, 1, 1, 1),
+    ('compound', 'fp32', -2): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 3): (1, 1, 1, 1, 1),
+    ('compound', 'fp32', -3): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 17): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 2147483647): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', -9223372036854775808): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 1000): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 16777217): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 1099511627776): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 281474976710657): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 4611686155866341377): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 0): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 1): (0, 0, 0, 0, 0),
+    ('compound', 'fp32', 5): (1, 1, 1, 1, 1),
+    ('compound', 'fp32', 34359738375): (0, 0, 0, 0, 0),
+}
+
+
+def tw_c_ns():
+    """The n of compound's fp32 checks, in order (TW_C_NS)."""
+    return TW_C_NS
+
+
+@functools.lru_cache(maxsize=None)
+def tw_c_build_of(rnd, n, plant=None, shift=0):
+    """ml.build("compound", FP32, rnd, n=n, plant=plant, bound_shift=shift),
+    once."""
+    return ml.build(TW_C_FUN, FP32, rnd, n=n, plant=plant, bound_shift=shift)
+
+
+@functools.lru_cache(maxsize=None)
+def tw_c_fragment_of(rnd, n, plant=None, shift=0):
+    """The build's scheduled fragment (the library's own where there is no
+    plant and no shift)."""
+    if plant is None and shift == 0:
+        return ml.fragment(TW_C_FUN, FP32, rnd, n)
+    return tw_c_build_of(rnd, n, plant, shift).fragment()
+
+
+def tw_c_region_n_of(name):
+    """The n of a region of REGION_NAMES_TW_C: region_n_of's for the 13 names,
+    the digits of cint<N> for the model's (None for a name no region has)."""
+    m = re.fullmatch(r"cint(-?\d+)", name)
+    if m:
+        return int(m.group(1))
+    return region_n_of(name)
+
+
+def tw_c_region(name, count, seed=1):
+    """`count` lanes (x, n) of region `name` of REGION_NAMES_TW_C at fp32 for
+    compound, independent of the generator: the 13 names are region_n's (the
+    harness's, the study's regions.py ported); cint<N> is the model's
+    (pw32n_run.py rg_region): x = expm1(t ln 2 / n) for t uniform in
+    +-(T_f - 3), rounded to fp32, kept where in_main_n holds, from a stream of
+    seed * 1000003 + 4242. A name no region has is refused by name."""
+    m = re.fullmatch(r"cint(-?\d+)", name)
+    if not m:
+        if name not in REGION_NAMES_TW_N:
+            raise ValueError(f"no region named {name!r} for compound at fp32: "
+                             f"{', '.join(REGION_NAMES_TW_C)}")
+        return list(region_n_cached(FP32, TW_C_FUN, name, count, seed))
+    n = int(m.group(1))
+    fmt = FP32
+    rng = random.Random(seed * 1000003 + 4242)
+    Tf = ml._pow_t_reach(fmt) - 3
+    out, tries = [], 0
+    while len(out) < count and tries < 50 * count + 100:
+        tries += 1
+        t = rng.uniform(-Tf, Tf)
+        with mpmath.workprec(fmt.prec + 80):
+            xv = mpmath.expm1(mpmath.mpf(t) * mpmath.log(2) / n)
+            x = _enc(fmt, ml._frac(xv))
+        ax = x & ~fmt.sign_mask
+        if not ax or ax >= sf.inf_bits(fmt):
+            continue
+        if in_main_n(TW_C_FUN, fmt, (x, n)):
+            out.append((x, n))
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def tw_c_region_cached(name, count, seed=1):
+    return tuple(tw_c_region(name, count, seed))
+
+
+# ---- the pools, the regions, the specials, the structured lanes, seq ----------
+
+def check_pools_tw_c(rnd, n, plant=None, step=POOL_STEP):
+    """[finding], Tally: pools, at n. check_pools_n at fp32 with the model's
+    pinned marks (POOL_MARKS_TW_C: the lanes pool_n takes at POOL_STEP). The
+    pool has NO lane at n = 2^24 + 1, 2^40, 2^48 + 1, 2^62 + 2^37 + 1 and
+    2^35 + 7 (tw_c_pool_lanes): there the check measures nothing, and the
+    matrix says "not run"."""
+    marks = None
+    if step == POOL_STEP:
+        marks = POOL_MARKS_TW_C.get((TW_C_FUN, "fp32", n), {}).get(
+            sf.RND_NAMES[rnd])
+    return check_pools_n(TW_C_FUN, FP32, rnd, n, plant, step, marks=marks)
+
+
+def tw_c_pool_lanes(n):
+    """The lanes of the pool of compound at n that check_pools_tw_c runs."""
+    return len(pool_n(TW_C_FUN, FP32, n))
+
+
+def check_regions_tw_c(rnd, name, count, plant=None, seed=1):
+    """[finding], (lanes, marked, main-path lanes): regions, one region of
+    REGION_NAMES_TW_C at its n. A region with no lane returns (0, 0, 0)."""
+    lanes = tw_c_region_cached(name, count, seed)
+    out, n_lanes, marked, main = [], 0, 0, 0
+    for n, ls in _by_n(lanes).items():
+        f = fragment_n(TW_C_FUN, FP32, rnd, n, plant)
+        o, (nl, mk) = check_regions(f, {name: ls}, first=[], evaluator=EV_N)
+        out += [_tag(s, n) for s in o]
+        n_lanes += nl
+        marked += mk
+        main += reach_n(TW_C_FUN, FP32, ls, n)[0]
+    return out, (n_lanes, marked, main)
+
+
+def check_specials_tw_c(n, rnds=None, plant=None):
+    """[finding], lanes: specials, at n: check_specials_n at fp32 with the
+    model's marks of the row (SPECIAL_MARKS_TW_C, summed over the five
+    attributes, compared where all five run); the named rows of compound
+    (x = -1, below -1, +-inf, -0) are answered as the rule says."""
+    rnds = RND_MODES if rnds is None else rnds
+    marks = None
+    if tuple(rnds) == tuple(RND_MODES):
+        rows = special_rows_n(TW_C_FUN, FP32, n)
+        marks = {rows[0][0]: sum(SPECIAL_MARKS_TW_C[(TW_C_FUN, "fp32", n)])}
+    return check_specials_n(TW_C_FUN, FP32, n, rnds, plant, marks or {})
+
+
+def check_structured_tw_c(rnd, n, plant=None):
+    """[finding], lanes: structured, at n (check_structured_n at fp32)."""
+    return check_structured_n(TW_C_FUN, FP32, rnd, n, plant)
+
+
+def check_seq_tw_c(rnd, n, plant=None, **kw):
+    """[finding], lanes: seq, at n (check_seq_n at fp32): the compiled shape
+    on seq.py over the pool's lanes of n, the structured lanes and the loud
+    ones."""
+    return check_seq_n(TW_C_FUN, FP32, rnd, n, plant, **kw)
+
+
+# ---- the bound: V0 + V1 + V2 against mpmath, per n ------------------------------
+
+def check_bound_tw_c(b, lanes, label="random", need=1):
+    """[finding], (worst log2(err/Bv), main-path lanes, lanes): bound, at the n
+    of b: check_bound_tw_n's body with this section's exempt regions. Every
+    main-path lane (x, n) of `lanes` under 1 Bv (the direct error, by mpmath,
+    over the lanes given: a sampled lower bound on the worst, and the tinyt
+    lanes, which the model's first-order budget leaves out, are in it only as
+    a sample), every lane equal to transcend.py in bits and flag word or
+    marked; fewer than `need` main-path lanes is a finding (the region
+    measures nothing: BOUND_NO_MAIN_TW_C's are exempt, and the caller says NOT
+    MEASURED, with the lane count, outside its pass count)."""
+    fmt, fn = b.fmt, b.meta["fn"]
+    worst, n, over, differ = -1e9, 0, [], []
+    for lane in lanes:
+        res, fw, pr = b.run((lane[0],), ("th0",))
+        if not fw & MARK and (res, fw) != golden(fmt, b.rnd, lane, fn):
+            differ.append(lane)
+        if not in_main_n(fn, fmt, lane) or _screened(fmt, pr):
+            continue
+        r = bound_log2_tw_n(b, lane)
+        n += 1
+        if r is None:
+            continue
+        worst = max(worst, r)
+        if r >= 0:
+            over.append((r, lane))
+    where = f"bound: {fn} {fmt.name} {sf.RND_NAMES[b.rnd]} {label}"
+    out = []
+    if n < need and label.split()[0] not in BOUND_NO_MAIN_TW_C:
+        out.append(f"{where}: only {n} of {len(lanes)} lanes reach the main "
+                   f"path, {need} wanted: the region measures nothing")
+    if over:
+        r, lane = max(over)
+        out.append(f"{where}: {len(over)} of {n} main-path lanes are past the "
+                   f"bound, the worst {_hexes([lane])} at 2^{r:+.2f} of Bv")
+    if differ:
+        out.append(f"{where}: {len(differ)} unmarked lanes differ from "
+                   f"transcend.{fn}, first {_hexes([differ[0]])}")
+    return out, (worst, n, len(lanes))
+
+
+def check_bound_tw_c_region(rnd, name, lanes):
+    """[finding], (worst, main-path lanes, lanes): the bound over one region's
+    lanes at each of its n (check_bound_tw_c on the build of that n)."""
+    out, worst, main, total = [], -1e9, 0, 0
+    for n, ls in _by_n(lanes).items():
+        o, (w, m, t) = check_bound_tw_c(tw_c_build_of(rnd, n), ls,
+                                        f"{name} n = {n}")
+        out += o
+        worst, main, total = max(worst, w), main + m, total + t
+    return out, (worst, main, total)
+
+
+def bound_regions_tw_c(rnd=RNE, count=8, seed=11, names=None):
+    """[finding], {region: (worst, main-path lanes, lanes)}: the bound over
+    compound's regions at fp32 (REGION_NAMES_TW_C), `count` lanes each. A
+    region with no lane at all is in the dict at (-1e9, 0, 0) and a region
+    none of whose lanes reaches the main path at 0 main-path lanes: both are
+    NOT MEASURED (not_measured_tw_n), outside any pass count. n = 2 and -2
+    have no region."""
+    out, worst = [], {}
+    for name in (names or REGION_NAMES_TW_C):
+        lanes = tw_c_region_cached(name, count, seed)
+        if not lanes:
+            worst[name] = (-1e9, 0, 0)
+            continue
+        w = [-1e9, 0, 0]
+        for n, ls in _by_n(lanes).items():
+            found, (wn, mn, tn) = check_bound_tw_c(
+                tw_c_build_of(rnd, n), ls, f"{name} n = {n}")
+            out += found
+            w = [max(w[0], wn), w[1] + mn, w[2] + tn]
+        worst[name] = tuple(w)
+    return out, worst
+
+
+# ---- the shape, the registers, the port, per n -------------------------------------
+
+def check_registers_tw_c(n, frags, tops=None):
+    """[finding]: shape. routines.program accepts the fragment of compound at
+    n under each attribute of `frags` {rnd: Fragment}, its highest register is
+    REG_TOP_TW_C's (r31 at every n: no odd/even pattern) and POW_LIVE_CAP's
+    fp32 row (32) is at least the most values live here."""
+    tops = REG_TOP_TW_C if tops is None else tops
+    out = []
+    for rnd, f in frags.items():
+        where = f"shape: n = {n}: compound fp32 {sf.RND_NAMES[rnd]}"
+        try:
+            prog, _bank = routines.program(f)
+        except AssertionError as e:
+            out.append(f"{where}: routines.program refuses it: {e}")
+            continue
+        got = highest_register(prog)
+        want = tops[(TW_C_FUN, n, sf.RND_NAMES[rnd])]
+        if got != want:
+            out.append(f"{where}: the highest register is r{got}, pinned "
+                       f"r{want}")
+        if f.live_max() > ml.POW_LIVE_CAP[TW_C_FUN]["fp32"]:
+            out.append(f"{where}: {f.live_max()} values live, past "
+                       f"POW_LIVE_CAP's {ml.POW_LIVE_CAP[TW_C_FUN]['fp32']}")
+    return out
+
+
+def check_caps_tw_c(ns=None, caps=None, fragments=None):
+    """[finding]: shape. check_caps_n at fp32 over the n of `ns` (default
+    TW_C_NS and TW_C_CAP_EXTRA_NS) under all five attributes: the cap (32) is
+    the most values live over them, and a cap one under fails by name; a row
+    MISSING while the builder exists is a finding by name too (invariants
+    holds a fragment to a cap only where it finds a row)."""
+    ns = tuple(TW_C_NS) + TW_C_CAP_EXTRA_NS if ns is None else ns
+    frags = fragments or {(n, rnd): tw_c_fragment_of(rnd, n)
+                          for n in ns for rnd in RND_MODES}
+    row = (ml.POW_LIVE_CAP if caps is None else caps).get(TW_C_FUN, {})
+    if "fp32" not in row:
+        return ["shape: compound fp32: routines.LIVE_CAP has no fp32 row "
+                "while the builder exists: no fragment is held to a cap"]
+    return check_caps_n(TW_C_FUN, FP32, ns, caps=caps, fragments=frags)
+
+
+def check_port_tw_c(n, builds, digests=None, fragments=None, phase_map=None):
+    """[finding]: port. The Build's dag_digest (the design's order), the
+    scheduled fragment's dag_digest and its emitted order, each against the
+    model's literal (DIGESTS_TW_C), and every instruction's label a name of
+    ml._POW_TW_C_PHASE_MAP (M3F1's with the low word's label) whose phase is
+    a PHASE_ORDER name, and a part of ml._POW_TW_C_PARTS."""
+    digests = DIGESTS_TW_C if digests is None else digests
+    pmap = _TW_C_PHASE_MAP if phase_map is None else phase_map
+    out = []
+    for rnd, b in builds.items():
+        where = f"port: n = {n}: compound fp32 {sf.RND_NAMES[rnd]}"
+        f = fragments[rnd] if fragments else b.fragment()
+        got = (ml.dag_digest(b.fragment(schedule=False)), ml.dag_digest(f),
+               order_digest(f))
+        for what, g, w in zip(("the Build's dag digest",
+                               "the scheduled fragment's dag digest",
+                               "the emitted order"),
+                              got, digests[(TW_C_FUN, n, sf.RND_NAMES[rnd])]):
+            if g != w:
+                out.append(f"{where}: {what} is {g[:16]}, the model's is "
+                           f"{w[:16]}")
+        if n in (0, 1):
+            continue
+        keep = b.live_indices()
+        if len(b.label_of) != len(b.body):
+            out.append(f"{where}: {len(b.label_of)} labels for "
+                       f"{len(b.body)} instructions")
+            continue
+        bad = [i for i in keep
+               if pmap.get(b.label_of[i]) not in ml.PHASE_ORDER
+               or b.phase_of[i] not in ml.PHASE_ORDER
+               or b.label_of[i] not in _TW_C_PARTS]
+        if bad:
+            out.append(f"{where}: {len(bad)} instructions whose label maps "
+                       f"to no PHASE_ORDER name or part or whose phase is not "
+                       f"in PHASE_ORDER, first {b.label_of[bad[0]]!r}")
+    return out
+
+
+def check_shape_tw_c(n, builds=None, fragments=None, plant=None):
+    """[finding]: shape, at n and fp32: check_shape_n with the model's pins
+    (PINS_TW_C: instructions, bank words, live, dag digest, the instructions by
+    phase) and Fast2Sum and TwoSum counts (EFT_TW_C), the flag words, no MIN
+    or MAX, the reordered design and the invariants under POW_LIVE_CAP; then
+    the registers and the port. n = 0 and 1 are the small fragments: their
+    pins are the model's build_small's."""
+    builds = builds or {rnd: tw_c_build_of(rnd, n, plant)
+                        for rnd in RND_MODES}
+    frags = fragments or {rnd: b.fragment() for rnd, b in builds.items()}
+    out = check_shape_n(TW_C_FUN, FP32, n, RND_MODES, plant, pins=PINS_TW_C,
+                        eft=EFT_TW_C, fragments=frags, builds=builds)
+    out += check_registers_tw_c(n, frags)
+    out += check_port_tw_c(n, builds, fragments=frags)
+    return out
+
+
+# ---- the constants ---------------------------------------------------------------
+
+def check_constants_tw_c(**kw):
+    """[finding], lines: constants. mathlib.check_pow_tw_c_constants() in
+    process."""
+    lines, findings = ml.check_pow_tw_c_constants(**kw)
+    return [f"constants: {s}" for s in findings], lines
+
+
+def check_constants_cli_tw_c():
+    """[finding], output: constants. `python -m cft_golden.mathlib --check
+    --only pow-tw` in a process of its own, exit 0: the integer operand's
+    block (pown, rootn), then compound's (its line and its count line), then
+    pow-tw's own count line, the LAST, unchanged."""
+    r = subprocess.run([sys.executable, "-B", "-m", "cft_golden.mathlib",
+                        "--check", "--only", "pow-tw"], capture_output=True,
+                       text=True, cwd=ROOT / "python")
+    out = r.stdout.strip().splitlines()
+    findings = []
+    if r.returncode != 0:
+        findings.append(f"constants: --check --only pow-tw exited "
+                        f"{r.returncode}")
+    want = (f"mathlib --check (pow, triple word, compound): "
+            f"{len(ml._POW_TW_C_BUILDERS)} routines, 1 format, 0 differences")
+    if want not in out:
+        findings.append(f"constants: compound's count line is not there: "
+                        f"{want!r}; the last line is "
+                        f"{out[-1] if out else r.stderr[-200:]!r}")
+    elif out.index(want) < max(
+            (i for i, ln in enumerate(out) if ln.startswith(
+                "mathlib --check (pow, triple word, integer operand)")),
+            default=-1):
+        findings.append("constants: compound's block comes before the "
+                        "integer operand's")
+    if not out or out[-1] != ("mathlib --check (pow, triple word): 2 "
+                              "routines, 1 format, 0 differences"):
+        findings.append("constants: pow-tw's own count line is not the "
+                        "last, unchanged")
+    n = sum(1 for ln in out if ln.split(" ")[0] in ml._POW_TW_C_BUILDERS
+            and "(triple word, compound)" in ln)
+    if n != len(ml._POW_TW_C_BUILDERS):
+        findings.append(f"constants: {n} routine lines, "
+                        f"{len(ml._POW_TW_C_BUILDERS)} wanted")
+    return findings, out
+
+
+# ---- the plants: every check on every plant ----------------------------------------
+
+def placed_tw_c(f):
+    """Whether the scheduled fragment can be placed in the sequencer's 32
+    registers (routines.program): compound's holds 32 values live, and a
+    planted fault that keeps 33 live leaves a fragment no program can be made
+    of, so that the checks that run it on seq.py have nothing to run ("no
+    register for the harness"): shape reports it, seq is not run."""
+    try:
+        routines.program(f)
+    except AssertionError as e:
+        if "no register for the harness" not in str(e):
+            raise
+        return False
+    return True
+
+
+def red_checks_tw_c(plant, n=3, rnds=(RNE,), region_count=6, bound_count=6,
+                    pool_step=3, shift=0):
+    """(red, not_run): red is {check: [findings]} for the checks of
+    CHECKS_TW_C that RAN on `plant` (None: the control) at fp32 on compound at
+    n (a check that is green has an empty list), not_run the names of those
+    that did not, so that red, green and not run are disjoint and cover every
+    check (a green check must have run). pools run where the pool has lanes
+    of n (NOT at 2^24 + 1, 2^40, 2^48 + 1, 2^62 + 2^37 + 1 and 2^35 + 7),
+    regions and bound where a region of REGION_NAMES_TW_C is at this n (not
+    at n = 2 and -2: they have none), shape where the plant reaches all five
+    attributes; specials, structured, seq and constants always. A plant the
+    build cannot reach is refused by name. GREEN means green at this scope,
+    which is smaller than the tests' own on the control."""
+    red = {name: [] for name in CHECKS_TW_C}
+    not_run = []
+    reach = []
+    for rnd in RND_MODES:
+        try:
+            tw_c_build_of(rnd, n, plant, shift)
+        except ValueError as e:
+            if "does not apply" not in str(e):
+                raise
+            continue
+        reach.append(rnd)
+    if not reach:
+        raise ValueError(f"plant {plant!r} does not apply to compound at "
+                         f"fp32, n = {n}, under any attribute")
+    rnds = tuple(r for r in rnds if r in reach) or (reach[0],)
+    names = [r for r in REGION_NAMES_TW_C if tw_c_region_n_of(r) == n]
+    if tw_c_pool_lanes(n):
+        for rnd in rnds:
+            red["pools"] += check_pools_tw_c(rnd, n, plant, pool_step)[0]
+    else:
+        not_run.append("pools")
+    if names:
+        for rnd in rnds:
+            for name in names:
+                red["regions"] += check_regions_tw_c(rnd, name, region_count,
+                                                     plant)[0]
+    else:
+        not_run.append("regions")
+    red["specials"] += check_specials_tw_c(n, rnds, plant)[0]
+    red["structured"] += check_structured_tw_c(rnds[0], n, plant)[0]
+    if placed_tw_c(tw_c_fragment_of(rnds[0], n, plant, shift)):
+        red["seq"] += check_seq_tw_c(rnds[0], n, plant)[0]
+    else:
+        not_run.append("seq")           # no program can be made of it
+    b = tw_c_build_of(RNE, n, plant, shift)
+    if names:
+        for name in names:
+            lanes = tw_c_region_cached(name, bound_count, 11)
+            red["bound"] += check_bound_tw_c(b, lanes, name)[0]
+    else:
+        not_run.append("bound")
+    if len(reach) == len(RND_MODES):
+        red["shape"] += check_shape_tw_c(n, plant=plant)
+    else:
+        not_run.append("shape")
+    if n in (0, 1):
+        not_run.append("constants")     # the small fragments hold no core
+    else:
+        red["constants"] += check_constants_tw_c(
+            builder=lambda name, f_, r_, n_: tw_c_build_of(r_, n_, plant,
+                                                           shift),
+            attrs=(RNE,), names=(TW_C_FUN,), ns=(n,))[0]
+    for c in not_run:
+        del red[c]
+    return red, not_run
