@@ -201,6 +201,8 @@ rs-atan2-xneg.txt	0	env CFT_SWEEP_IMAGES=$IMAGES host/routine-sweep atan2-f32-xb
 # because they have no images until parcel M3F2 has merged.
 # 2026-11-26 (parcel M3NR): the two sentences above are the record of this run, true of it: since parcel M3F2's merge pown and rootn have images and 14 rows in ROUTINE_N_DIGESTS (the real tool's `list` now has
 # a row for each n of them and `compound-f32: no image`); compound has none until parcel M3F3. These files are not rewritten.
+# 2026-11-27 (parcel M3CR): that line of 11-26 is now also out of date: parcel M3F3 has built compound at fp32 and ROUTINE_N_DIGESTS has its seven rows (21 in all), so the real tool's `list` has no `no image` row
+# for compound (36 lines). rs3-list.txt and rs3-images-manifest.txt (compound `no image`, `skipped compound`) stay the record of the run at c290f0c6; hw/test_card_stress.py reads them as that.
 rs3-list.txt	0	env CFT_SWEEP_IMAGES=$IMAGES host/routine-sweep list [0 s]
 rs3-pow-x-all.txt	0	env CFT_SWEEP_IMAGES=$IMAGES host/routine-sweep pow-f32-x40000000-d7043fd38 0x3f800000 0x3f800100 all [0 s]
 rs3-pow-y-exact-all.txt	0	env CFT_SWEEP_IMAGES=$IMAGES host/routine-sweep pow-f32-y40000000-d7043fd38 0x40400000 0x40400100 all [0 s]

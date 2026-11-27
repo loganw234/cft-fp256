@@ -399,12 +399,13 @@ def group_build(tool, log, tree, work, imgs, manifest):
           "that is built, one `no image` row for a name that has none), in the tool's order", got_rows == want_rows and noimg == skipped and not account_problems(built, skipped),
           f"{rows} {built} {skipped}")
     # the same comparison on doctored accounts: an n-keyed name built at its seven n has seven rows where `list` shows one `no image` row, so today's rows are not those
-    # (parcel M3NR: pown and rootn are built, compound is the name `list` shows `no image` for)
-    fb = [x for x in built if base_of(x[0]) != "compound"] + [(f"compound-n{ntoken(v)}", "00000000") for v in N_LIST]
-    fake_rows = expected_rows(fb, [x for x in skipped if x != "compound"])
+    # (parcel M3CR: pown, rootn and compound are all built; the doctored account takes compound as skipped, which is what `list` said before parcel M3F3)
+    fb = [x for x in built if base_of(x[0]) != "compound"]
+    fake_rows = expected_rows(fb, list(skipped) + ["compound"])
     check("build: RED - the `list` check above, evaluated on lists in memory, is red when `list` says `no image` for a name the account did not skip (a doctored noimg with one built name added), "
-          "when a built name is dropped, and when compound is taken as built at its seven n (seven rows for the one `compound-f32: no image`: a pattern that reads only `<name>-f32: ` rows would not see them)",
-          not (noimg + [built[0][0]] == skipped) and got_rows[1:] != want_rows and fake_rows != got_rows and len([r for r in fake_rows if r[0].startswith("compound-f32-n")]) == 7, "")
+          "when a built name is dropped, and when compound is taken as skipped (one `compound-f32: no image` row for the seven rows `list` has: a pattern that reads only `<name>-f32: ` rows would not see them)",
+          not (noimg + [built[0][0]] == skipped) and got_rows[1:] != want_rows and fake_rows != got_rows and ("compound-f32", "no image") in fake_rows
+          and len([r for r in got_rows if r[0].startswith("compound-f32-n")]) == 7 and ("compound-f32", "no image") not in got_rows, "")
     rc, out, err = tool.raw("list", imgs=os.path.join(work, "nowhere"))
     check("build: `list` with no images directory says `no image` eighteen times, one row a name and none for an n", rc == 0 and out.count("no image") == 18
           and len(out.splitlines()) == 18, out[:200])
@@ -442,11 +443,18 @@ def group_images(tool, tree, work, imgs, manifest):
     nk_man = open(os.path.join(work, "img-nk", "manifest.txt")).read() if rc == 0 else ""
     nk_built, nk_skipped = gen_account(nk_man) if nk_man else ([], [])
     nk_keys = [k for k, _ in nk_built]
-    check("images: `--names pown,rootn,compound` does not fail (exit 0): pown and rootn (parcel M3F2's, merged) are built at each of the seven n, in N_LIST's order, and compound, not built at fp32 "
-          "(parcel M3F3's), is skipped by name once (`skipped compound not built at fp32`); a name is never both, never an error. PINS today's account exactly: when parcel M3F3 builds compound this check "
-          "fails by name, and the row check below with it, until compound's seven rows are in ROUTINE_N_DIGESTS",
-          rc == 0 and nk_skipped == ["compound"] and nk_keys == [f"{n}-n{ntoken(v)}" for n in ("pown", "rootn") for v in N_LIST]
-          and all((n in nk_skipped) != any(base_of(k) == n for k in nk_keys) for n in NKEYED), f"rc {rc} {nk_skipped} {nk_keys} {o[-200:]}")
+    want_nk = [f"{n}-n{ntoken(v)}" for n in ("pown", "rootn", "compound") for v in N_LIST]
+
+    def nk_account_ok(rc_, skipped_, keys_):       # the account of parcel M3CR: all three built at the seven n in N_LIST's order, nothing skipped
+        return rc_ == 0 and skipped_ == [] and keys_ == want_nk and all(any(base_of(k) == n for k in keys_) for n in NKEYED)
+    check("images: `--names pown,rootn,compound` does not fail (exit 0): pown, rootn and compound (parcel M3F3's, merged) are all built at each of the seven n, in N_LIST's order, and nothing is skipped; "
+          "a name is never both built and skipped, never an error. PINS today's account exactly (parcel M3CR): a name skipped again, or built at other n, fails it by name",
+          nk_account_ok(rc, nk_skipped, nk_keys), f"rc {rc} {nk_skipped} {nk_keys} {o[-200:]}")
+    check("images: ... and that account check is RED on doctored accounts (in memory, each unlike the real one): compound skipped (the account of parcels M3F2 and M3NR), a row of compound missing, "
+          "compound's rows in another order, a name built twice, and a non-zero exit",
+          not nk_account_ok(0, ["compound"], [k for k in nk_keys if base_of(k) != "compound"]) and not nk_account_ok(0, [], nk_keys[:-1])
+          and not nk_account_ok(0, [], nk_keys[:-7] + list(reversed(nk_keys[-7:]))) and not nk_account_ok(0, [], nk_keys + nk_keys[:1]) and not nk_account_ok(1, [], nk_keys)
+          and nk_account_ok(0, [], list(want_nk)), "")
     check("images: ... and the `skipped` check itself is red on a manifest with the name skipped twice and on one that is both built and skipped (a doctored account in memory)",
           account_problems([], NKEYED + ("pown",))[:1] == ["a name twice"] and any("both built and skipped" in x for x in account_problems([(f"pown-n{ntoken(N_LIST[0])}", "00000000")], ["pown"])), "")
     image_line = re.compile(r"^image \S+ \S+ instructions \d+ words \d+ image_sha256 [0-9a-f]{64} bank_sha256 [0-9a-f]{64} "
@@ -491,12 +499,20 @@ def group_images(tool, tree, work, imgs, manifest):
     # parcel M3X2: ROUTINE_N_DIGESTS, keyed (name, n), against the generator's `digest pown-n3 <8 hex>` lines: a row of the table needs the line with an equal digest
     ntab = {f"{nm}-n{ntoken(v)}": d for (nm, v), d in L.ROUTINE_N_DIGESTS.items()}
     nf, nn_ = digest_judge(mdig, ntab)
-    check(f"images: every row of ROUTINE_N_DIGESTS ({len(ntab)} today: parcel M3NR's, pown's and rootn's at the seven n) is among the generator's `digest` lines (pown-n3 ...) "
-          f"with an equal digest, and EVERY n-keyed name the generator built has its row (an n-keyed key named without one - compound's seven, once parcel M3F3 builds it - FAILS here, by name: "
-          f"{[n for n in nn_ if base_of(n) in NKEYED] or 'none today'})", not nf and len(ntab) == 14 and not [n for n in nn_ if base_of(n) in NKEYED], f"{nf} {nn_}")
-    check("images: RED - the row check above, evaluated on a doctored account in memory with compound built at n = 3 and the table as it is (no row for compound), names compound-n3 as built without "
-          "a row (the condition `not [n-keyed names without a row]` is then false), and is green on the real account",
-          [n for n in digest_judge(mdig + [("compound-n3", "00000000")], ntab)[1] if base_of(n) in NKEYED] == ["compound-n3"]
+    check(f"images: every row of ROUTINE_N_DIGESTS ({len(ntab)} today: pown's, rootn's and compound's at the seven n, parcels M3NR and M3CR) is among the generator's `digest` lines (pown-n3 ...) "
+          f"with an equal digest, and EVERY n-keyed name the generator built has its row (an n-keyed key named without one FAILS here, by name: "
+          f"{[n for n in nn_ if base_of(n) in NKEYED] or 'none today'}); the 21 are 3 names x the 7 n of N_LIST, a count typed here",
+          not nf and len(ntab) == 21 == 3 * len(N_LIST) and not [n for n in nn_ if base_of(n) in NKEYED]
+          and sorted({base_of(k) for k in ntab}) == sorted(NKEYED) and all(sum(1 for k in ntab if base_of(k) == n) == 7 for n in NKEYED), f"{nf} {nn_}")
+    ntab_nocomp = {k: v for k, v in ntab.items() if base_of(k) != "compound"}
+    ntab_drop1 = {k: v for k, v in ntab.items() if k != "compound-n3"}
+    check("images: RED - the row check above, evaluated on doctored tables in memory against the real account, is red for each: compound's seven rows absent (the table of parcel M3NR: its seven built "
+          "names are named, so `not [n-keyed names without a row]` is false), one row of compound dropped (compound-n3 named), one digit of a row of compound changed (a failure), a row at n = 4 "
+          "(no such built name: a failure); and green on the real table",
+          sorted(n for n in digest_judge(mdig, ntab_nocomp)[1] if base_of(n) in NKEYED) == sorted(f"compound-n{ntoken(v)}" for v in N_LIST)
+          and [n for n in digest_judge(mdig, ntab_drop1)[1] if base_of(n) in NKEYED] == ["compound-n3"]
+          and digest_judge(mdig, dict(ntab, **{"compound-n3": ntab["compound-n3"][:-1] + ("0" if ntab["compound-n3"][-1] != "0" else "1")}))[0]
+          and digest_judge(mdig, dict(ntab, **{"compound-n4": "00000000"}))[0]
           and not [n for n in nn_ if base_of(n) in NKEYED], "")
     check("images: ... and the same judge is red on a row for a name and n that can never be built (nonesuch-n3), on a row for pown at an n outside N_LIST, and, when the generator built an "
           "n-keyed name, on one digit of its digest changed",
@@ -546,7 +562,7 @@ def group_images(tool, tree, work, imgs, manifest):
                       p.returncode == 0 and dep == [ml.evaluate(f, pr)[0] for pr in pairs], f"rc {p.returncode} {p.stderr[-200:]}")
     nb = [k for k, _ in built if base_of(k) in NKEYED]
     if not nb:
-        skip("images: pown, rootn and compound positive-run", f"not built at fp32 (the generator skipped {[n for n in skipped if n in NKEYED]} by name)")
+        skip("images: pown, rootn and compound positive-run", f"none of the three built at fp32 (the generator skipped {[n for n in skipped if n in NKEYED]} by name)")
     ntok = {ntoken(v): v for v in N_LIST}
     for key in nb:
         nm, tok = key.split("-n")
