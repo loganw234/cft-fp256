@@ -219,7 +219,7 @@ double-word argument, the exact power of two, the rule beside 1 and the
 screens); parcel M3G1 builds the core, pow and powr, parcel M3G2 pown, rootn and
 compound on the same core at its anchor, parcel M3F1 the triple word at fp32 at
 the second; pown and rootn at fp32 are the triple word too (parcel M3F2),
-and compound at fp32 is not built and is refused by name. The public names are POW_NAMES, POW_FORMATS, POW_LIVE_CAP, POW_PLANTS,
+and compound is (parcel M3F3). The public names are POW_NAMES, POW_FORMATS, POW_LIVE_CAP, POW_PLANTS,
 plan_pow, pow_core, build_pow_core and check_pow_constants (`--check --only
 pow`), and the `n` of build() and fragment(); parcel M3G2's POW_INT_NAMES,
 pow_n, POW_CHECK_NS, pow_check_ns, pow_check_attrs and check_pow_n_constants
@@ -2804,8 +2804,8 @@ def build(name, fmt: FpFormat, rnd: int, *, guard=None, bound_shift=0,
     tuple (x, y) in Build.inputs' order, ("a", "b"). pown, rootn and compound
     (parcel M3G2) are built on the same core at those formats, keyed by n; a
     lane of theirs is x alone, ("a",). At fp32, pow and powr are the triple
-    word (parcel M3F1), as are pown and rootn (parcel M3F2); compound is not
-    built there and is refused by name. `n` is the integer operand of the three that
+    word (parcel M3F1), as are pown, rootn (parcel M3F2) and compound (parcel
+    M3F3), the last keyed by n as the double word's. `n` is the integer operand of the three that
     take one: given to pow, powr or any other name it is a ValueError by name
     ("pow takes no integer operand"). `plant` is one of POW_PLANTS (a fault
     the build cannot reach is refused by name); `guard` and `bound_shift` as
@@ -8799,14 +8799,14 @@ _POW_BUDGET_PLANTS = {
 
 def _pow_refuse(name, fmt, n):
     """The refusals by name of the double word's paths: fp32 (the double
-    word's core is not built there; pow and powr at fp32 are the triple word,
-    parcel M3F1's, through build), a name not built (saying whose it is), an
+    word's core is not built there; the five at fp32 are the triple word,
+    through build), a name not built (saying whose it is), an
     integer operand given to pow or powr, and, for pown, rootn and compound
     (parcel M3G2), n missing or not an int64 (pow_n's)."""
     if fmt.name == "fp32":
         raise ValueError(f"{name} at fp32 is not built on the double word's "
-                         f"core: pow and powr at fp32 are the triple word, "
-                         f"parcel M3F1's (build)")
+                         f"core: the five at fp32 are the triple word "
+                         f"(build)")
     built = tuple(_POW_BUILDERS) + tuple(_POW_N_BUILDERS)
     if name not in built:
         raise ValueError(f"{name!r} is not built yet: it is parcel "
@@ -10257,8 +10257,8 @@ def _build_pow_tw_family(name, fmt, rnd, guard, shift, plant, n):
     meta set, the front end called and the Build finished. build() routes
     here, before the double word's _pow_args, for every name of POW_NAMES at
     fp32. pown and rootn (parcel M3F2) go to _build_pow_tw_n_family, keyed by
-    n, inputs ("a",). Refused by name: compound ("compound at fp32 is not
-    built": its budget is over 1 Bv at n = 1000), an integer operand `n` given
+    n, inputs ("a",); compound (parcel M3F3) to _build_pow_tw_c_family, keyed
+    by n too. Refused by name: an integer operand `n` given
     to pow or powr, a plant outside
     _POW_TW_PLANTS (listing them), a guard other than 40, an attribute outside
     the five. `shift` inflates the bound 2^shift times (the mark-rate law).
@@ -10674,10 +10674,10 @@ def check_pow_tw_constants(builder=None, attrs=sf.RND_MODES, names=None):
 # those four places changed, never a parameter on it, so that pow's and powr's
 # ten fragments do not move.
 #
-# compound at fp32 is NOT built: its first-order budget is over 1 Bv at n =
-# 1000 in the model (M3XN's box run), and Logan's answer of 2026-11-24 splits
-# it from this parcel. It is refused by name by _build_pow_tw_family, and
-# POW_LIVE_CAP["compound"] keeps no fp32 key.
+# compound at fp32 was NOT built by this parcel: its first-order budget was
+# over 1 Bv at n = 1000 in the model's first version (M3XN's box run), and
+# Logan's answer of 2026-11-24 split it from this parcel; parcel M3F3 built it
+# as M3XN2's fixB, in the section "fp32: compound on the triple word" below.
 #
 # What is in this section:
 #   _POW_TW_N_BUILDERS   {"pown", "rootn"}: a table of its own, beside
@@ -12126,6 +12126,302 @@ def _build_pow_tw_c_family(name, fmt, rnd, guard, shift, plant, n):
     return b
 
 
+# ---- the constants of fp32's compound, checked (parcel M3F3) ------------------
+#
+# check_pow_tw_c_constants asks the BUILT fragment's words, by role, of the same
+# independent enclosures as check_pow_tw_n_constants (the logarithm's and the
+# exponential's tables, polynomials, reduction words, the screens, the
+# neighbours of 1 and the responses), adapted to log1p: the fragment has no
+# P2P, MINN, K_OFFSET_SUB, SIGN, negative neighbours or negative screens (no
+# sign word), and it has, derived in their own form here,
+#
+#   N0..N2          n in words, each the nearest to what the ones before leave;
+#                   the sum is n EXACTLY and none is zero (as pown's)
+#   YB2             |n| B2, rounded UPWARD
+#   SMALL           15/256, the log1p's gate
+#   K_BIAS_MAGIC    the low word's 2^-k: the bias plus MAGIC's encoding
+#   K_CLAMP         the clamp of that power: MAGIC's encoding + p + GL + 2
+#   THIRD           the format's nearest 1/3 (rho^3 / 3's constant)
+#   NEGONE, FL_INVALID, FL_DIVZERO, MANTISSA_WIDTH   the rows' words
+# It does not run check_pow_tw_scale's lanes (they take a pair lane):
+# _check_pow_tw_c_scale runs lanes x = 2^E - 1 (1 + x = 2^E exactly) instead.
+
+_POW_TW_C_CHECK_NS = _POW_TW_N_CHECK_NS
+
+
+def _check_pow_tw_c_scale(b: Build, findings):
+    """The scale offsets and the fixed grid's words where they act, on lanes
+    x = 2^E - 1 (1 + x = 2^E exactly, E from -24 to 24, x = 0 at E = 0) through
+    the n-keyed build: t = n E at the E whose |8 t| is below 2^(p-2), each run
+    through the unpruned body, nf = 8 t, Ek, S1 and S2 against the exact k = t.
+    -> lanes run (few where n is large: none past |n| = 2^19)."""
+    fmt, p, mw = b.fmt, b.fmt.prec, b.fmt.man_w
+    ew, _mw = _TRIG_FIELDS[fmt.name]
+    emin, emax = 2 - 2 ** (ew - 1), 2 ** (ew - 1) - 1
+    bias, OFF = emax, b.meta["OFF"]
+    fn, n = b.meta["fn"], b.meta["n"]
+    tag = f"{fn} {fmt.name} {sf.RND_NAMES[b.rnd]} n = {n}"
+    ran = 0
+    for E in range(-24, 25):
+        t = Fraction(n * E)
+        if abs(8 * t) >= 2 ** (p - 2) or not emin - p - 2 <= t <= emax + 1:
+            continue
+        k = int(t)
+        x = _enc_exact(fmt, Fraction(2) ** E - 1)
+        _res, _fl, pr = b.run((x,), ("nf", "t0", "t1", "t2", "Ek", "S1", "S2",
+                                     "rp"))
+        if _dec(fmt, pr["nf"]) != 8 * k or _dec(fmt, pr["rp"]) != 0 \
+                or _dec(fmt, pr["t0"]) != t or _dec(fmt, pr["t1"]) != 0 \
+                or _dec(fmt, pr["t2"]) != 0:
+            findings.append(f"{tag}: x = 2^{E} - 1: t is {_dec(fmt, pr['t0'])}"
+                            f" + {_dec(fmt, pr['t1'])} + "
+                            f"{_dec(fmt, pr['t2'])}, nf {_dec(fmt, pr['nf'])},"
+                            f" want t = {t}")
+            continue
+        ran += 1
+        if pr["Ek"] != k + bias + OFF:
+            findings.append(f"{tag}: x = 2^{E} - 1 (k = {k}): Ek = "
+                            f"{pr['Ek']}, want {k + bias + OFF}")
+        for nm, kk in (("S1", k // 2), ("S2", k - k // 2)):
+            u = sf.unpack(fmt, pr[nm])
+            if (u.kind != sf.NORM or u.sign or u.m != 1 << mw
+                    or u.e + mw != kk):
+                findings.append(f"{tag}: x = 2^{E} - 1 (k = {k}): {nm} = "
+                                f"{pr[nm]:#x} is not 2^{kk}")
+    return ran
+
+
+def _check_pow_tw_c_build(b: Build, findings, scale=True):
+    """Every derived constant of one built fp32 compound fragment against its
+    independent derivation, by role (the section's comment above).
+    -> (constants checked, lanes run)."""
+    fmt, p, W = b.fmt, b.fmt.prec, b.fmt.width
+    fn, G, n = b.meta["fn"], b.meta["G"], b.meta["n"]
+    ew, mw = _TRIG_FIELDS[fmt.name]
+    emax, emin = 2 ** (ew - 1) - 1, 2 - 2 ** (ew - 1)
+    bias = emax
+    tag, verify, point, seen, count = _verifier(b, findings)
+    tag = f"{tag} n = {n}"
+
+    def bits_are(role, want):
+        seen.add(role)
+        if role not in b.roles:
+            findings.append(f"{tag}: the fragment has no constant {role}")
+            return
+        count[0] += 1
+        got = b.words[b.roles[role][1]]
+        if got != want:
+            findings.append(f"{tag} {role}: {got:#x} is not {want:#x}")
+
+    def words_of(prefix_roles, lo, hi):
+        for role in prefix_roles:
+            w = verify(role, "rn", lo, hi)
+            lo, hi = lo - w, hi - w
+        return lo, hi
+    m = b.meta
+    GL, KL, KE, B1, B2, proofs = _check_pow_tw_plan(fmt, G)
+    if m["GL"] != GL or m["GE"] != G:
+        findings.append(f"{tag}: (GL, GE) = {(m['GL'], m['GE'])} is not the "
+                        f"re-derived {(GL, G)}")
+    if (m["KL"], m["KE"]) != (KL, KE):
+        findings.append(f"{tag}: the plan {(m['KL'], m['KE'])} is not the "
+                        f"re-derived {(KL, KE)}")
+    if (m["B1"], m["B2"]) != (B1, B2):
+        findings.append(f"{tag}: (B1, B2) = {(m['B1'], m['B2'])} is not the "
+                        f"re-derived {(B1, B2)}")
+    held = list(m["proofs"])
+    extra = ["n-int64", "n-not-0-1", "words-at-most-3",
+             "product-floor-3-words", "n-words-exact"]
+    if m["plant"] in ("n_word_ulp", "n_low_dropped", "n_word3_dropped"):
+        extra = extra[:4]               # the plant leaves the last one out
+    if held != proofs + extra:
+        findings.append(f"{tag}: the static proofs that held are {held}, "
+                        f"not {proofs + extra}")
+    shift = m["shift"]
+    # ---- n's words, in their own form (an exact integer may sit on a tie of
+    # the grid: 2^24 + 1 between 2^24 and 2^24 + 2: the even significand) ----
+    roles = [f"N{i}" for i in range(3)]
+    held_roles = [r for r in roles if r in b.roles]
+    if held_roles != roles[:len(held_roles)] or not held_roles:
+        findings.append(f"{tag}: the word roles held are {held_roles}")
+    left = Fraction(n)
+    for role in held_roles:
+        seen.add(role)
+        count[0] += 1
+        bits = b.words[b.roles[role][1]]
+        w = _dec(fmt, bits)
+        up = _dec(fmt, sf.next_up(fmt, bits)[0])
+        dn = _dec(fmt, sf.next_down(fmt, bits)[0])
+        tie = left in ((w + up) / 2, (w + dn) / 2)
+        if not ((w + dn) / 2 <= left <= (w + up) / 2) or (tie and bits & 1):
+            findings.append(f"{tag} {role}: {bits:#x} = {_show(w)} is not the "
+                            f"nearest (even on a tie) to {left}")
+        left -= w
+    if left != 0:
+        findings.append(f"{tag}: n less its {len(held_roles)} words is "
+                        f"{left}, not 0")
+    for r in held_roles:
+        if b.words[b.roles[r][1]] & ((1 << (W - 1)) - 1) == 0:
+            findings.append(f"{tag} {r}: a zero word is held")
+    ay = Fraction(abs(n))
+    verify("YB2", "ru", ay * B2 * 2 ** shift, ay * B2 * 2 ** shift)
+    # ---- the logarithm's words (GL), log1p's ----
+    magic_bits = ((bias + p - 1) << mw) | (1 << (mw - 1))
+    magic = Fraction(3, 2) * 2 ** (p - 1)
+    point("MAGIC", magic)
+    point("SIXTEEN", 16)
+    point("SIXTEENTH", Fraction(1, 16))
+    point("NMAGIC16", -magic / 16)
+    point("HALF", Fraction(1, 2))
+    point("NEGONE", -1)
+    point("SMALL", Fraction(15, 256))
+    bits_are("K_BIAS_MAGIC", bias + magic_bits)
+    bits_are("K_CLAMP", magic_bits + p + GL + 2)
+    verify("THIRD", "rn", Fraction(1, 3), Fraction(1, 3))
+    for j in range(N):
+        lo, hi = _check_log16(16 if j == 0 else 8 + j)
+        words_of([f"L{j}_{i}" for i in range(3)], lo, hi)
+    K3, K2, D = KL
+    for i in range(K3 + K2, D + 1):
+        c = Fraction((-1) ** i, i + 1)
+        verify(f"LY{i}", "rn", c, c)
+    for i in range(K3, K3 + K2):
+        c = Fraction((-1) ** i, i + 1)
+        words_of([f"LA{i}_{k}" for k in range(2)], c, c)
+    for i in range(K3):
+        c = Fraction((-1) ** i, i + 1)
+        words_of([f"LB{i}_{k}" for k in range(3)], c, c)
+    lo, hi = _check_inv_ln2()
+    w0 = verify("IL2_0", "rn", lo, hi)
+    w1 = verify("IL2_1", "rn", lo - w0, hi - w0)
+    verify("IL2_2", "rn", lo - w0 - w1, hi - w0 - w1)
+    point("NIL2_0", w0, negated=True)
+    point("NIL2_1", w1, negated=True)
+    # ---- the exponential's (G) ----
+    point("EIGHT", 8)
+    point("NINV8", Fraction(-1, 8))
+    l2lo, l2hi = _check_ln2()
+    w0 = verify("LN2_0", "rn", l2lo, l2hi)
+    w1 = verify("LN2_1", "rn", l2lo - w0, l2hi - w0)
+    verify("LN2_2", "rn", l2lo - w0 - w1, l2hi - w0 - w1)
+    point("NLN2_0", w0, negated=True)
+    point("NLN2_1", w1, negated=True)
+    for j in range(N):
+        lo, hi = _check_two_to_eighth(j)
+        words_of([f"T{j}_{i}" for i in range(3)], lo, hi)
+    K3, K2, D = KE
+    for i in range(K3 + K2, D + 1):
+        verify(f"EY{i}", "rn", Fraction(1, math.factorial(i + 1)),
+               Fraction(1, math.factorial(i + 1)))
+    for i in range(K3, K3 + K2):
+        c = Fraction(1, math.factorial(i + 1))
+        words_of([f"EA{i}_{k}" for k in range(2)], c, c)
+    for i in range(K3):
+        c = Fraction(1, math.factorial(i + 1))
+        words_of([f"EB{i}_{k}" for k in range(3)], c, c)
+    point("C0", Fraction(1, 16))
+    # ---- the bound, the screens, the gate, the neighbours, the responses ----
+    point("BREL", Fraction(2) ** (-(p + G) + shift))
+    verify("B1", "rn", B1 * 2 ** shift, B1 * 2 ** shift)
+    point("TOVF", emax + 2)
+    point("TUNF", emin - p - 2)
+    point("TINYT", Fraction(1, 2 ** (p + 3)))
+    for away in (0, 1):
+        point(f"NB0{away}", _check_pow_neighbour(b.rnd, 0, away, p))
+    ovf, unf = _check_pow_responses(fmt, b.rnd, 0)
+    bits_are("OVFB_P", ovf)
+    bits_are("UNFB_P", unf)
+    # ---- the words every routine has, from the IEEE fields ----
+    full = (1 << W) - 1
+    point("ZERO", 0)
+    point("ONE", 1)
+    bits_are("INT1", 1)
+    bits_are("ABSM", full ^ (1 << (W - 1)))
+    bits_are("INF", ((1 << ew) - 1) << mw)
+    bits_are("QNAN", (((1 << ew) - 1) << mw) | (1 << (mw - 1)))
+    bits_are("QBIT", 1 << (mw - 1))
+    bits_are("SIGN_SHIFT", W - 1)
+    bits_are("MANTISSA_WIDTH", mw)
+    bits_are("MANTISSA_MASK", (1 << mw) - 1)
+    if "SIGN" in b.roles:
+        seen.add("SIGN")
+        findings.append(f"{tag}: SIGN is held, compound has no sign word")
+    for role, v in _POW_FLAG_WORDS.items():
+        if role in b.roles or role == "FL_DIVZERO":
+            bits_are(role, v)
+    for v in _POW_SMALL_INTS:
+        if f"I{v}" in b.roles:
+            bits_are(f"I{v}", v)
+    bits_are("K_OFFSET", magic_bits - bias)
+    bits_are("C_WRAP", magic_bits + 9)
+    OFF = p + 8
+    if (bias + OFF) % 2:
+        OFF += 1
+    if m.get("OFF") != OFF:
+        findings.append(f"{tag}: OFF = {m.get('OFF')} is not the re-derived "
+                        f"{OFF}")
+    bits_are("KOFFSET", magic_bits - 8 * (bias + OFF))
+    bits_are("KBIAS1", bias - (bias + OFF) // 2)
+    bits_are("K_EMIN_P1", emin + bias + OFF + 1)
+    bits_are("K_EMIN", emin + bias + OFF)
+    kd = emin + 2 * bias + OFF
+    bits_are("K_KD", kd)
+    if b.rnd in (RNE, RMM):
+        bits_are("K_KD_P", kd - p)
+    elif "K_KD_P" in b.roles:
+        seen.add("K_KD_P")
+        findings.append(f"{tag}: K_KD_P is held, the half grid is the nearest "
+                        f"attributes'")
+    bits_are("K_SUBMIN", emin - p + 1 + bias + OFF)
+    unchecked = sorted(set(b.roles) - seen)
+    if unchecked:
+        findings.append(f"{tag}: derived but not checked: {unchecked}")
+    used = {s[1] for i in b.live_indices() for s in b.body[i][2]
+            if s[0] == "w"}
+    nameless = sorted(k for k in used - {ref[1] for ref in b.roles.values()})
+    if nameless:
+        findings.append(f"{tag}: words the fragment holds with no role: "
+                        f"{[(k, hex(b.words[k])) for k in nameless]}")
+    lanes = _check_pow_tw_c_scale(b, findings) if scale else 0
+    return count[0], lanes
+
+
+def check_pow_tw_c_constants(builder=None, attrs=sf.RND_MODES, names=None,
+                             ns=None):
+    """(lines, findings): re-derive every derived constant of fp32's compound
+    (_POW_TW_C_BUILDERS) at each of `attrs` and at each n of `ns` (default
+    _POW_TW_C_CHECK_NS: one to three words of n, the three-word n included),
+    by role (the section's comment). `builder(name, fmt, rnd, n)` is build
+    with n=, or a faulted one for a test. `lines` say what was checked, one a
+    function; `findings` are the differences, named by fragment and word,
+    empty when none."""
+    builder = builder or (lambda name, fmt, rnd, n: build(name, fmt, rnd, n=n))
+    names = tuple(_POW_TW_C_BUILDERS) if names is None else tuple(names)
+    ns = _POW_TW_C_CHECK_NS if ns is None else tuple(ns)
+    lines, findings = [], []
+    for name in names:
+        n_const = n_lanes = n_frag = 0
+        for n in ns:
+            for rnd in attrs:
+                b = builder(name, FP32, rnd, n)
+                c, ln = _check_pow_tw_c_build(b, findings, rnd == attrs[0])
+                n_const += c
+                n_lanes += ln
+                n_frag += 1
+        m = b.meta
+        lines.append(
+            f"{name} fp32 (triple word, compound): G = {m['G']}, GL = "
+            f"{m['GL']}, plan (K3, K2, D) = {m['KL']} (logarithm) and "
+            f"{m['KE']} (exponential): {n_const} derived constants in "
+            f"{n_frag} fragments (n = {', '.join(str(k) for k in ns)}, "
+            f"under {len(attrs)} attributes), the words of n (their sum "
+            f"exactly n, none zero), YB2 rounded upward, SMALL, K_BIAS_MAGIC, "
+            f"K_CLAMP and THIRD in their own form, the plan and the names of "
+            f"the seventeen static proofs re-derived; {n_lanes} lanes "
+            f"x = 2^E - 1 of the scale words")
+    return lines, findings
+
+
 # ---- what is proved of every fragment ---------------------------------------
 #
 # C4's routines.invariants() held a division's and a root's fragments; the
@@ -12254,8 +12550,8 @@ def fragment(name, fmt: FpFormat, rnd: int, n=None):
 
     One of POW_NAMES is held to its own row, POW_LIVE_CAP's (pow and powr,
     parcel M3G1, and pown, rootn and compound, parcel M3G2, at fp64, fp128 and
-    fp256; pow and powr at fp32, the triple word, parcel M3F1, and pown and
-    rootn, parcel M3F2; compound at fp32 is not built, refused by name). `n` is the integer
+    fp256; at fp32, the triple word: pow and powr, parcel M3F1, pown and
+    rootn, parcel M3F2, and compound, parcel M3F3). `n` is the integer
     operand of pown, rootn and compound, required for them (parcel M3G2's
     key); given to any other name it is a ValueError by name, and it is part
     of the cache's key."""
@@ -13613,9 +13909,10 @@ def main(argv=None):
                          "here), to check or list "
                          "(default: all, the reduction and trig checked but "
                          "not listed, inv checked and its differences "
-                         "printed), and pow-tw (pow and powr at fp32, the "
-                         "triple word, parcel M3F1: its lines, too, only "
-                         "here)")
+                         "printed), and pow-tw (the five at fp32, the "
+                         "triple word: pow and powr parcel M3F1's, pown and "
+                         "rootn parcel M3F2's, compound parcel M3F3's; its "
+                         "lines, too, only here)")
     args = ap.parse_args(argv)
     only = tuple(n for n in args.only.split(",") if n)
     for n in only:
@@ -13752,6 +14049,19 @@ def main(argv=None):
                       f"{len(_POW_TW_N_BUILDERS)} routines, 1 format, "
                       f"{len(findings)} differences")
             failed = failed or bool(findings)
+            # parcel M3F3: compound at fp32, its own block after M3F2's and
+            # before pow-tw's, whose count line stays the last
+            lines, findings = check_pow_tw_c_constants()
+            if "pow-tw" in only:
+                for ln in lines:
+                    print(ln)
+            for fd in findings:
+                print("DIFFERENCE:", fd)
+            if "pow-tw" in only:
+                print(f"mathlib --check (pow, triple word, compound): "
+                      f"{len(_POW_TW_C_BUILDERS)} routines, 1 format, "
+                      f"{len(findings)} differences")
+            failed = failed or bool(findings)
             # parcel M3F1: fp32's triple word. As inv-tw above, the default
             # run prints only its differences: every other line of it is the
             # base's, byte for byte
@@ -13834,6 +14144,14 @@ def main(argv=None):
             for n in _POW_TW_N_CHECK_NS:
                 if name == "rootn" and n == 2 ** 62 + 2 ** 37 + 1:
                     continue
+                for rnd in sf.RND_MODES:
+                    f = fragment(name, FP32, rnd, n)
+                    print(f"{name:8s} {'fp32':6s} {sf.RND_NAMES[rnd]:4s} "
+                          f"{len(f):6d} {len(f.words):6d} {f.live_max():5d}  "
+                          f"{POW_LIVE_CAP[name]['fp32']:3d}  {n:20d}")
+        # parcel M3F3: compound at fp32, with the n it is built at
+        for name in _POW_TW_C_BUILDERS:
+            for n in _POW_TW_C_CHECK_NS:
                 for rnd in sf.RND_MODES:
                     f = fragment(name, FP32, rnd, n)
                     print(f"{name:8s} {'fp32':6s} {sf.RND_NAMES[rnd]:4s} "

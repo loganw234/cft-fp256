@@ -508,9 +508,9 @@ CONTRACT = {"div": C4_CONTRACT, "sqrt": C4_CONTRACT,
 # and fp256 and 32 at fp32 (parcel M3F1's, the triple word: every register);
 # powr 23, 22 and 22 and 29 at fp32; pown 21, rootn 19 and compound 22 at the
 # three formats, pown 28 and rootn 27 at fp32 (parcel M3F2's, the triple word),
-# and NO fp32 key for compound: its fp32 design is not built (mathlib.fragment
-# refuses it there by name), and a format left out of a row is no cap there.
-# mathlib.POW_LIVE_CAP is a view
+# and compound 32 at fp32 (parcel M3F3's: the triple word, M3XN2's fixB, the
+# most values live in every one of its 70 fragments, MEASURED, highest register
+# r31). mathlib.POW_LIVE_CAP is a view
 # of these five rows. A format left out of a row is no cap at that format
 # (invariants() reads LIVE_CAP.get(op, {}).get(format) and holds a fragment
 # to a cap only if it finds one), so test_routines.py pins every row's
@@ -537,7 +537,7 @@ LIVE_CAP = {
     "powr": {"fp32": 29, "fp64": 23, "fp128": 22, "fp256": 22},
     "pown": {"fp32": 28, "fp64": 21, "fp128": 21, "fp256": 21},
     "rootn": {"fp32": 27, "fp64": 19, "fp128": 19, "fp256": 19},
-    "compound": {"fp64": 22, "fp128": 22, "fp256": 22},
+    "compound": {"fp32": 32, "fp64": 22, "fp128": 22, "fp256": 22},
 }
 LIVE_MAX = 16           # C4's name for division's and root's cap: theirs above
 _OWN = object()         # invariants()'s default cap: the routine's own
