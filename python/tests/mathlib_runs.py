@@ -1298,9 +1298,10 @@ def _ns_of(a, P, fn, fmt):
     refused by name where asked for."""
     if not a.ns:
         # fp32 (parcel M3F2): the harness's own list, which has no 2^62 + 2^37
-        # + 1 for rootn and takes 0 and 1 for pown (TW_N_NS)
+        # + 1 for rootn and takes 0 and 1 for pown (TW_N_NS); compound's is
+        # TW_C_NS (parcel M3F3)
         if fmt.name == "fp32":
-            return list(P.TW_N_NS[fn])
+            return list(P.TW_C_NS if fn == "compound" else P.TW_N_NS[fn])
         return list(P.check_ns(fn, fmt))
     if a.ns == "pool":
         # parcel M3G3: the pool's own n (31 distinct), for the pools' box run
@@ -1319,9 +1320,13 @@ def _pow_n_pools(a, P, fn, fmt, rnds, step):
     (the model's marks pinned where step is the golden stage's), then the
     placed regions at each region's own n (--lanes a region)."""
     tw = fmt.name == "fp32"              # parcel M3F2: the triple word's
+    twc = tw and fn == "compound"        # parcel M3F3: compound's own tables
     for n in _ns_of(a, P, fn, fmt):
         for rnd in rnds:
-            if tw:
+            if twc:
+                out, t = P.check_pools_tw_c(rnd, n, step=step)
+                f = P.tw_c_fragment_of(rnd, n)
+            elif tw:
                 out, t = P.check_pools_tw_n(fn, rnd, n, step=step)
                 f = P.tw_n_fragment_of(fn, rnd, n)
             else:
@@ -1333,23 +1338,29 @@ def _pow_n_pools(a, P, fn, fmt, rnds, step):
                     f"wrong unmarked; {len(f)} instructions, "
                     f"{f.live_max()} live")
             if a.seq and tw:
-                out, lanes = P.check_seq_tw_n(fn, rnd, n)
+                out, lanes = (P.check_seq_tw_c(rnd, n) if twc
+                              else P.check_seq_tw_n(fn, rnd, n))
                 note(out)
                 line += (f"; seq.py and the compiled shape over {len(lanes)} "
                          f"lanes: {len(out)} findings")
             say(line)
     cnt = a.lanes if a.lanes is not None else (
-        12 if a.quick else (P.REGION_LANES_TW_N[fn] if tw else
+        12 if a.quick else ((P.REGION_LANES_TW_C if twc else
+                             P.REGION_LANES_TW_N[fn]) if tw else
                             P.REGION_LANES[(fn, fmt.name)]))
     if not cnt:
         return
-    for name in (P.REGION_NAMES_TW_N if tw else P.region_names_n(fn, fmt)):
-        rn = P.region_n_of(name)
+    for name in ((P.REGION_NAMES_TW_C if twc else P.REGION_NAMES_TW_N)
+                 if tw else P.region_names_n(fn, fmt)):
+        rn = P.tw_c_region_n_of(name) if twc else P.region_n_of(name)
         if a.ns and rn is not None and rn not in _ns_of(a, P, fn, fmt):
             continue
         for rnd in rnds:
             t0 = time.perf_counter()
-            if tw:
+            if twc:
+                out, (lanes, marked, main) = P.check_regions_tw_c(
+                    rnd, name, cnt, seed=a.seed)
+            elif tw:
                 out, (lanes, marked, main) = P.check_regions_tw_n(
                     fn, rnd, name, cnt, seed=a.seed)
             else:
@@ -1369,17 +1380,20 @@ def _pow_n_bound(a, P, fn, fmt, rnds, n_pts):
     measured, regions NOT MEASURED)."""
     measured = unmeasured = 0
     tw = fmt.name == "fp32"              # parcel M3F2: the triple word's
+    twc = tw and fn == "compound"        # parcel M3F3: compound's own tables
     if tw and a.guard is not None and a.guard != ml.GUARD["fp32"]:
         raise SystemExit(f"--guard {a.guard}: the triple word is built at "
                          f"G = {ml.GUARD['fp32']} alone (its bound's B1 and "
                          f"B2 are measured there)")
     for rnd in rnds:
-        for k, name in enumerate(P.REGION_NAMES_TW_N if tw else
-                                 P.region_names_n(fn, fmt)):
-            rn = P.region_n_of(name)
+        for k, name in enumerate(
+                (P.REGION_NAMES_TW_C if twc else P.REGION_NAMES_TW_N) if tw
+                else P.region_names_n(fn, fmt)):
+            rn = P.tw_c_region_n_of(name) if twc else P.region_n_of(name)
             if a.ns and rn is not None and rn not in _ns_of(a, P, fn, fmt):
                 continue
-            lanes = P.region_n_cached(fmt, fn, name, n_pts, a.seed + k)
+            lanes = (P.tw_c_region_cached(name, n_pts, a.seed + k) if twc
+                     else P.region_n_cached(fmt, fn, name, n_pts, a.seed + k))
             if not lanes and tw:
                 # parcel M3F2: a region with no lane at all (pown's int63,
                 # int1099511627776 and int281474976710657 at fp32) measured
@@ -1391,7 +1405,10 @@ def _pow_n_bound(a, P, fn, fmt, rnds, n_pts):
                 continue
             if not lanes:
                 continue
-            if tw:
+            if twc:
+                out, (worst, main, total) = P.check_bound_tw_c_region(
+                    rnd, name, lanes)
+            elif tw:
                 out, (worst, main, total) = P.check_bound_tw_n_region(
                     fn, rnd, name, lanes)
             else:
@@ -1415,15 +1432,14 @@ def _pow_n_bound(a, P, fn, fmt, rnds, n_pts):
 def _pow_formats(arg, default, fns=None):
     """The formats asked for: fp64, fp128 and fp256 (the double word's), and
     fp32, the triple word (pow and powr, parcel M3F1; pown and rootn, parcel
-    M3F2; never a default). fp32 with compound is refused by name (compound is
-    not built at fp32), and `--fn`'s default is the five names, so
-    `--formats fp32` with no `--fn` is refused too: it says to pass
-    `--fn pow,powr,pown,rootn`."""
+    M3F2; compound, parcel M3F3; never a default). `--fn`'s default is the five
+    names, all built at fp32, so `--formats fp32` with no `--fn` runs all five
+    (a name in no table of fp32's is refused by name, as before)."""
     P = _pow_harness()
     names = arg.split(",") if arg else default
     for n in names:
         if n == "fp32":
-            built = tuple(P.TW_FUNS) + tuple(P.TW_N_FUNS)
+            built = tuple(P.TW_FUNS) + tuple(P.TW_N_FUNS) + (P.TW_C_FUN,)
             lacking = [f for f in (fns or P.FUNCS) if f not in built]
             if lacking:
                 raise SystemExit(f"--formats 'fp32': {', '.join(lacking)} "
@@ -1435,7 +1451,7 @@ def _pow_formats(arg, default, fns=None):
             continue
         if n not in P.BY_NAME:
             raise SystemExit(f"--formats {n!r}: fp64, fp128 or fp256 (or "
-                             f"fp32, for pow, powr, pown and rootn)")
+                             f"fp32, for the five)")
     return [P.FP32 if n == "fp32" else P.BY_NAME[n] for n in names]
 
 
@@ -1470,7 +1486,7 @@ def cmd_pow_pools(a):
     int63 at fp64 is NOT MEASURED (0 of 400 lanes reach the main path), 5
     lines, one an attribute.
 
-    At --formats fp32 (the triple word, parcel M3F1; pow and powr only, never a
+    At --formats fp32 (the triple word, parcel M3F1, for pow and powr; pown and rootn (parcel M3F2) and compound (parcel M3F3) run per n through the harness's _tw_n and _tw_c checks; never a
     default) the checks are the harness's _tw ones (the model's pool sizes and
     marks pinned: 794 and 823 lanes, 57, 55, 55, 55, 57 and 34, 33, 33, 33,
     34) and a region has 300 lanes (the model's): MEASURED at full size
@@ -1559,7 +1575,7 @@ def cmd_pow_bound(a):
     2^-7.29 (fp256, compound at zone2990000). fp64: 29 regions measured, 1 NOT
     MEASURED (pown int63: 0 main-path lanes of 3,000).
 
-    At --formats fp32 (the triple word, parcel M3F1; pow and powr only, never
+    At --formats fp32 (the triple word, parcel M3F1, for pow and powr; pown and rootn (parcel M3F2) and compound (parcel M3F3) run per n, never
     a default) a region has 1,000 points and the check is the harness's
     check_bound_tw (V = V0 + V1 + V2): MEASURED at full size (`pow-bound
     --fn pow,powr --formats fp32`, one process, unniced, the desktop shared,
@@ -1619,8 +1635,8 @@ def cmd_pow_bound(a):
         # negedge: pow's only) measured nothing: named, outside the pass count
         for fn in fns:
             if fn in P.INT_FUNCS:
-                # pown and rootn (parcel M3F2): n = 2 and -2 have no region at
-                # all (the model's regions.py has none): printed, and not in
+                # pown, rootn and compound (parcels M3F2 and M3F3): n = 2 and
+                # -2 have no region at all (the model's regions.py has none): printed, and not in
                 # the count of regions, which are named per region
                 say(f"pow-bound {fn} fp32: n = 2 and n = -2 have no region "
                     f"(the pools alone cover them): NOT MEASURED, in no count")
@@ -2500,13 +2516,12 @@ def main(argv=None):
     p.set_defaults(fn_=cmd_inv_family)
     p = sub.add_parser("pow-pools")
     p.add_argument("--fn", help="a comma list (by default the five built: "
-                                "pow, powr, pown, rootn, compound; fp32 "
-                                "takes --fn pow,powr,pown,rootn: compound "
-                                "is not built there)")
+                                "pow, powr, pown, rootn, compound; all "
+                                "five are built at fp32 too)")
     p.add_argument("--formats", help="fp64,fp128,fp256 (all by default); "
                                      "fp32, the triple word (parcels M3F1 "
-                                     "and M3F2), for pow, powr, pown and "
-                                     "rootn, never by default")
+                                     "M3F2 and M3F3), for the five, never "
+                                     "by default")
     p.add_argument("--attrs", help="rne,rtz,rdn,rup,rmm (all by default)")
     p.add_argument("--seq", action="store_true")
     p.add_argument("--step", type=int, default=0,
@@ -2528,13 +2543,12 @@ def main(argv=None):
     p.set_defaults(fn_=cmd_pow_pools)
     p = sub.add_parser("pow-bound")
     p.add_argument("--fn", help="a comma list (by default the five built: "
-                                "pow, powr, pown, rootn, compound; fp32 "
-                                "takes --fn pow,powr,pown,rootn: compound "
-                                "is not built there)")
+                                "pow, powr, pown, rootn, compound; all "
+                                "five are built at fp32 too)")
     p.add_argument("--formats", help="fp64,fp128,fp256 (all by default); "
                                      "fp32, the triple word (parcels M3F1 "
-                                     "and M3F2), for pow, powr, pown and "
-                                     "rootn, never by default")
+                                     "M3F2 and M3F3), for the five, never "
+                                     "by default")
     p.add_argument("--attrs", help="rne (by default)")
     p.add_argument("--n", type=int, default=0,
                    help="points a region (default 3,000 at fp64, 1,000 at "
