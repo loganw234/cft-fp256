@@ -7,9 +7,10 @@ regions, the specials, the structured lanes, seq.py's compiled shape, the
 direct error |V - f| / Bv, the constants of the integer operand, and the
 plants: every plant red in a named check, every check red for some plant.
 
-compound is NOT built at fp32 (parcel M3F2's split): its refusal is held here
-by name, and the tests that say so read the table, so a later parcel that
-builds it fails them by name.
+compound was not built here (parcel M3F2's split): parcel M3F3 builds it, in
+python/tests/test_mathlib_pow_tw_c.py, and the tests of this file that were
+about its absence now say that it builds, so that dropping it fails them by
+name.
 """
 
 import sys
@@ -45,8 +46,8 @@ def all_n():
 def test_the_tables_other_parcels_read_are_what_they_were():
     """D1 and D2: POW_FORMATS stays the double word's three, _POW_TW_BUILDERS
     and _POW_TW_PLANTS stay pow's and powr's (nine plants), pown and rootn have
-    tables of their own, and routines.LIVE_CAP names pown 28 and rootn 27 at
-    fp32 and compound none."""
+    tables of their own, and routines.LIVE_CAP names pown 28, rootn 27 and
+    (parcel M3F3's) compound 32 at fp32."""
     assert ml.POW_FORMATS == (FP64, FP128, FP256)
     assert tuple(ml._POW_TW_BUILDERS) == ("pow", "powr")
     assert tuple(ml._POW_TW_N_BUILDERS) == ("pown", "rootn")
@@ -61,29 +62,32 @@ def test_the_tables_other_parcels_read_are_what_they_were():
     assert ml.POW_LIVE_CAP["pown"]["fp32"] == 28
     assert ml.POW_LIVE_CAP["rootn"]["fp32"] == 27
     assert routines.LIVE_CAP["pown"]["fp32"] == 28
-    assert "fp32" not in routines.LIVE_CAP["compound"]
+    assert routines.LIVE_CAP["compound"]["fp32"] == 32
+    assert tuple(ml._POW_TW_C_BUILDERS) == ("compound",)
     assert ml.POW_LIVE_CAP["pow"]["fp32"] == 32
     assert ml.POW_LIVE_CAP["powr"]["fp32"] == 29
 
 
 # ---- routing and the refusals ---------------------------------------------------
 
-@pytest.mark.parametrize("kw", ({}, {"n": 3}, {"n": 1000}, {"n": 0},
-                                {"n": 1}))
-def test_compound_at_fp32_is_refused_by_name_whatever_n(kw):
-    """compound is not built at fp32: build and fragment refuse it with the
-    words 'compound at fp32 is not built:' (the sweep generator's skip reads
-    'is not built'), under every attribute. This test names compound, so it
-    fails by name when a later parcel builds it."""
+@pytest.mark.parametrize("n", (3, 1000, 0, 1))
+def test_compound_at_fp32_is_built_whatever_n(n):
+    """compound is built at fp32 since parcel M3F3: build and fragment give
+    it under every attribute at every n (n = 0 and 1 the small fragments),
+    from the table of its own (not the integer operand's: D1), and without
+    its integer operand it is refused by name. This test names compound, so
+    it fails by name when it is dropped."""
     assert "compound" not in ml._POW_TW_N_BUILDERS
+    assert "compound" in ml._POW_TW_C_BUILDERS
+    for rnd in MODES:
+        b = ml.build("compound", FP32, rnd, n=n)
+        assert b.meta["family"] == ("small" if n in (0, 1) else "triple word")
+        assert ml.fragment("compound", FP32, rnd, n=n).op == "compound"
+    assert ml.POW_LIVE_CAP["compound"]["fp32"] == 32
+    assert routines.fragment("compound", FP32, RNE, 3).op == "compound"
     for call in (ml.build, ml.fragment):
-        for rnd in MODES:
-            with pytest.raises(ValueError,
-                               match="compound at fp32 is not built:"):
-                call("compound", FP32, rnd, **kw)
-    assert "fp32" not in ml.POW_LIVE_CAP["compound"]
-    with pytest.raises(ValueError, match="compound at fp32 is not built:"):
-        routines.fragment("compound", FP32, RNE, 3)
+        with pytest.raises(ValueError, match="needs its integer operand"):
+            call("compound", FP32, RNE)
 
 
 def test_a_name_in_neither_table_is_refused_by_name(monkeypatch):
@@ -549,12 +553,17 @@ def test_pow_bound_reads_every_option_at_fp32_and_says_what_measures_nothing(
     assert quick.count("pow-bound rootn fp32 rne") == 2          # int, zone
 
 
-def test_the_commands_refuse_compound_and_the_budgetless_ones_by_name(capsys):
-    with pytest.raises(SystemExit, match="compound.*not built at fp32.*--fn "
-                       "pow,powr,pown,rootn"):
-        run_cmd(capsys, "pow-bound", "--formats", "fp32")        # default --fn
-    with pytest.raises(SystemExit, match="compound.*not built at fp32"):
-        run_cmd(capsys, "pow-pools", "--fn", "compound", "--formats", "fp32")
+def test_the_commands_take_compound_and_refuse_the_budgetless_ones_by_name(
+        capsys):
+    # the default --fn is the five, all built at fp32 since parcel M3F3: the
+    # formats are accepted, and no default is run here (five functions over
+    # their regions)
+    assert R._pow_formats("fp32", [], ["pown", "rootn", "compound"]) == \
+        [P.FP32]
+    assert R._pow_formats("fp32", [], list(ml.POW_NAMES)) == [P.FP32]
+    quick = run_cmd(capsys, "pow-pools", "--fn", "compound", "--formats",
+                    "fp32", "--quick", "--lanes", "0", "--ns", "3")
+    assert "pow-pools compound fp32 rne n = 3" in quick
     assert R._pow_formats("fp32", [], ["pown", "rootn"]) == [P.FP32]
     for cmd, words in (("pow-budget", "no first-order budget"),
                        ("pow-rate", "no rate check"),
@@ -580,7 +589,7 @@ def seq_module():
     return seq_check
 
 
-def test_seq_check_runs_the_pow_part_at_fp32_for_four_names_in_its_source():
+def test_seq_check_runs_the_pow_part_at_fp32_for_five_names_in_its_source():
     text = SEQ.read_text(encoding="utf-8")
     assert text.count("THE ROUTINE CORPUS DID NOT REACH EVERY FORM") == 1
     assert text.count("THE ROUTINE CORPUS'S POW PART DID NOT RUN EVERY "
@@ -588,32 +597,27 @@ def test_seq_check_runs_the_pow_part_at_fp32_for_four_names_in_its_source():
     assert "mathlib.POW_FORMATS" in text
     for bad in FORBIDDEN:
         assert bad not in text, bad
+    # parcel M3F3: no absence is named, and the mechanism that named it is gone
+    for gone in ("pow_built_at", "pow_clause", 'MR["unbuilt"]',
+                 'C["unbuilt"]', "is not run (refused by name"):
+        assert gone not in text, gone
     sc = seq_module()
-    fp32 = sc.routine_fragments(ml, "pow", "fp32")
-    assert fp32 == [("pow", None), ("powr", None), ("pown", 0), ("pown", 1),
-                    ("pown", 3), ("pown", -2 ** 63), ("rootn", 1),
-                    ("rootn", 3), ("rootn", -2 ** 63)]
-    assert not [f for f in fp32 if f[0] == "compound"]
-    for k in ("fp64", "fp128", "fp256"):
-        assert len(sc.routine_fragments(ml, "pow", k)) == 13
-    assert len(sc.routine_fragments(ml, "pow")) == 13
-    # the part's own count: 9 pairs x 5 attributes = 45 fragments, 90 programs
-    # at fp32; 65 and 130 at each of the three; 240 and 480 over the four
-    per = {k: len(sc.routine_fragments(ml, "pow", k)) * len(MODES)
+    assert not hasattr(sc, "pow_built_at") and not hasattr(sc, "pow_clause")
+    want = [("pow", None), ("powr", None), ("pown", 0), ("pown", 1),
+            ("pown", 3), ("pown", -2 ** 63), ("rootn", 1), ("rootn", 3),
+            ("rootn", -2 ** 63), ("compound", 0), ("compound", 1),
+            ("compound", 3), ("compound", -2 ** 63)]
+    assert sc.routine_fragments(ml, "pow") == want
+    # the part's own count: 13 pairs x 5 attributes = 65 fragments at each of
+    # the four formats, 260 in all, 520 programs a round
+    per = {k: len(sc.routine_fragments(ml, "pow")) * len(MODES)
            for k in ("fp32", "fp64", "fp128", "fp256")}
-    assert per == {"fp32": 45, "fp64": 65, "fp128": 65, "fp256": 65}
-    assert sum(per.values()) == 240 and 2 * sum(per.values()) == 480
-    # the other parts' fragment lists do not take the format
-    for part in ("six", "trig", "inv"):
-        assert sc.routine_fragments(ml, part, "fp32") == \
-            sc.routine_fragments(ml, part)
-    # the absence is named, in words, no SKIP
-    C = sc.routine_counters()
-    C["unbuilt"].append(("fp32", ("compound",)))
-    clause = sc.pow_clause(C)
-    assert "fp32: compound is not run (refused by name at fp32" in clause
-    assert "SKIP" not in clause
-    assert sc.pow_clause(sc.routine_counters()) == ""
+    assert per == {"fp32": 65, "fp64": 65, "fp128": 65, "fp256": 65}
+    assert sum(per.values()) == 260 and 2 * sum(per.values()) == 520
+    # a name dropped from the part fails by name
+    assert [f for f in want if f[0] == "compound"] and all(
+        any(f[0] == fn for f in sc.routine_fragments(ml, "pow"))
+        for fn in ml.POW_NAMES)
 
 
 def counters(lanes, fmts=("fp32",), progs=2, n_op=3):
@@ -685,7 +689,7 @@ def seq_run(*extra, env_hook=None, timeout=1500):
                     reason="host/cft.dll (libcft) is not built here")
 def test_seq_check_runs_the_pow_part_at_fp32_and_the_floor_plant_is_red():
     """The tool, run: `--trials 250 --formats fp32 fp64` (fp32 alone fails in the trig part at the base too: no marked lane there, VM4P) clean (exit 0, the pow
-    part's summary line with 90 programs, its absence of compound named, the
+    part's summary line with 130 programs at fp32 and no absence named, the
     reach check passing); and with one fragment cut to one lane at pown n =
     3 (POW_FRAGMENT_LANE_CUT: the plant), red, naming the fragment and
     beginning with the part's own phrase."""
@@ -694,8 +698,8 @@ def test_seq_check_runs_the_pow_part_at_fp32_and_the_floor_plant_is_red():
     assert clean.returncode == 0, out[-1500:]
     line = [ln for ln in out.splitlines()
             if "programs from the routine corpus's pow part" in ln]
-    assert len(line) == 1 and "fp32 90 programs" in line[0]
-    assert "fp32: compound is not run (refused by name at fp32" in line[0]
+    assert len(line) == 1 and "fp32 130 programs" in line[0]
+    assert "is not run" not in line[0]
     assert "THE ROUTINE CORPUS" not in out
     for cut in (10,):                       # 20 a round: red
         red = seq_run("--trials", "250", "--formats", "fp32", "fp64",

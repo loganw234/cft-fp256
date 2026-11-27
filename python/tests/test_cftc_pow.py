@@ -87,16 +87,16 @@ INT64 = (-2 ** 63, 2 ** 63 - 1)
 
 
 def formats_of(op):
-    """The formats the compiler builds `op` at: compound has no fp32 (its
-    first-order budget is over 1 Bv at n = 1000 in the model); pown and rootn
-    are built there, the triple word, parcel M3F2's."""
-    return THREE_FMT if op == "compound" else FMT_NAMES
+    """The formats the compiler builds `op` at: all four, for all five (the
+    triple word at fp32: pow and powr parcel M3F1's, pown and rootn parcel
+    M3F2's, compound parcel M3F3's)."""
+    return FMT_NAMES
 
 
 # the (op, format) pairs of the tests that ran the five, or the three, at the
-# double word's three formats: pown and rootn gain fp32 (parcel M3F2)
-FIVE_AT = [(op, f) for op in FIVE
-           for f in THREE_FMT + (("fp32",) if op in ("pown", "rootn") else ())]
+# double word's three formats: pown and rootn gained fp32 (parcel M3F2) and
+# compound (parcel M3F3)
+FIVE_AT = [(op, f) for op in FIVE for f in THREE_FMT + ("fp32",)]
 N_KEYED_AT = [(op, f) for op in N_KEYED for f in formats_of(op)]
 
 
@@ -131,7 +131,7 @@ def test_the_tables_name_the_five_as_routines_routines_py_does():
     assert not set(manifest.POWER) & set(manifest.RADIAN + manifest.INVERSE)
     assert list(callloop.ORDER) == list(R.ROUTINES)
     assert [callloop.ORDER[op] for op in FIVE] == [15, 16, 17, 18, 19]
-    assert cftc.NOT_BUILT_FP32 == ("compound",)
+    assert cftc.NOT_BUILT_FP32 == ()
 
 
 _NO_MPMATH_TABLES = r"""
@@ -157,7 +157,8 @@ assert R.LIVE_CAP["pow"] == {"fp32": 32, "fp64": 30, "fp128": 30,
                              "fp256": 30}
 assert R.LIVE_CAP["pown"] == {"fp32": 28, "fp64": 21, "fp128": 21,
                               "fp256": 21}
-assert "fp32" not in R.LIVE_CAP["compound"]
+assert R.LIVE_CAP["compound"] == {"fp32": 32, "fp64": 22, "fp128": 22,
+                                  "fp256": 22}
 R.fragment("div", FORMATS["fp64"], sf.RND_RNE)
 assert "mpmath" not in sys.modules
 for op in R.BUILT:
@@ -768,26 +769,17 @@ def _stand_in(b, fmt_name):
         section=lambda name: sec if name == "step" else None)
 
 
-def test_compound_at_fp32_is_refused_by_name_and_a_rewritten_n_is_not():
-    """compound has no fp32 (pown and rootn are built there, parcel M3F2's):
-    refuse_unavailable refuses `routine-unavailable` (no line) naming the
-    instance (compound(1000)) and "compound is not built at fp32", FIRST
-    - the sentence is the same with mpmath taken away - and a node the
-    rewrites take (pown(x, 2), 1 and -1, rootn(x, 1) and -1) is a mul or a
-    div by then and is not refused; at any other format nothing is
-    refused. pow and powr are never refused at fp32."""
-    refused = {("compound", 1000): "compound(1000)",
-               ("compound", 1): "compound(1)", ("compound", 3): "compound(3)",
-               ("compound", -2 ** 63): "compound(-9223372036854775808)"}
-    for (op, n), name in refused.items():
-        b = n_graph(op, n, "fp32")
-        with pytest.raises(lang.Refusal) as e:
-            cftc.refuse_unavailable(_stand_in(b, "fp32"), "src.cftl")
-        assert (e.value.name, e.value.line) == ("routine-unavailable", None)
-        assert name in e.value.sentence
-        assert "compound is not built at fp32" in e.value.sentence
-        assert "parcel M3F2's" not in e.value.sentence
+def test_compound_at_fp32_is_not_refused_at_all_whatever_n():
+    """compound is built at fp32 (parcel M3F3: the triple word, as pow, powr,
+    pown and rootn): refuse_unavailable refuses nothing at any format,
+    whatever its n, with mpmath or without, and unbuilt_at_fp32 is empty. The
+    clause of the table is shown by test_the_clause_of_the_table_comes_first:
+    it is kept for a name the library does not build at fp32, and none is."""
+    for n in (1000, 1, 3, -2 ** 63, 2 ** 63 - 1, 0, -2):
+        b = n_graph("compound", n, "fp32")
+        assert cftc.unbuilt_at_fp32(_stand_in(b, "fp32")) == []
         if have_mpmath():
+            cftc.refuse_unavailable(_stand_in(b, "fp32"), "src.cftl")
             cftc.refuse_unavailable(_stand_in(b, "fp64"), "src.cftl")
     # pown and rootn are built at fp32: refused nothing, whatever n
     for op, n in (("pown", 3), ("rootn", -2), ("pown", 0), ("rootn", 2),
@@ -806,7 +798,38 @@ def test_compound_at_fp32_is_refused_by_name_and_a_rewritten_n_is_not():
                                 "src.cftl")
     assert cftc.unbuilt_at_fp32(_stand_in(n_graph("pown", 3, "fp64"),
                                           "fp64")) == []
-    # two instances, sorted: the routines' order, then n signed
+    # two instances, sorted: the routines' order, then n signed (read where
+    # the table is given a name: nothing is refused with it empty)
+    obj = _obj("system t\nformat fp32\nround rne\nstate x, y\n"
+               "next x = x * 3\nnext y = y * -2\nstep map\n")
+    obj["step"]["nodes"][0][0] = "compound"
+    obj["step"]["nodes"][1][0] = "compound"
+    b = _bytes(obj)
+    assert cftc.unbuilt_at_fp32(_stand_in(b, "fp32")) == []
+
+
+def test_the_clause_of_the_table_comes_first_and_only_at_fp32(monkeypatch):
+    """The table is empty, its mechanism kept (decision D4 of parcel M3F3):
+    given ("compound",) by monkeypatch, refuse_unavailable refuses
+    `routine-unavailable` (no line) at fp32 naming the instances, FIRST (the
+    clause needs no import), a rewritten exponent still passes, and at any
+    other format nothing is refused: so that the clause is not dead untested
+    and a later name added to the table works."""
+    monkeypatch.setattr(cftc, "NOT_BUILT_FP32", ("compound",))
+    for n in (1000, 3, -2 ** 63):
+        b = n_graph("compound", n, "fp32")
+        assert cftc.unbuilt_at_fp32(_stand_in(b, "fp32")) == [("compound", n)]
+        with pytest.raises(lang.Refusal) as e:
+            cftc.refuse_unavailable(_stand_in(b, "fp32"), "src.cftl")
+        assert (e.value.name, e.value.line) == ("routine-unavailable", None)
+        assert f"compound({n})" in e.value.sentence
+        assert "NOT_BUILT_FP32" in e.value.sentence
+        assert cftc.unbuilt_at_fp32(_stand_in(b, "fp64")) == []
+        if have_mpmath():
+            cftc.refuse_unavailable(_stand_in(b, "fp64"), "src.cftl")
+    for op, n in (("pown", 3), ("rootn", -2)):
+        assert cftc.unbuilt_at_fp32(_stand_in(n_graph(op, n, "fp32"),
+                                              "fp32")) == []
     obj = _obj("system t\nformat fp32\nround rne\nstate x, y\n"
                "next x = x * 3\nnext y = y * -2\nstep map\n")
     obj["step"]["nodes"][0][0] = "compound"
@@ -827,35 +850,46 @@ obj = json.loads(b)
 sec = types.SimpleNamespace(nodes=[tuple(nd) for nd in obj["step"]["nodes"]])
 g = types.SimpleNamespace(fmt=FORMATS["fp32"], to_bytes=lambda: b,
                           section=lambda name: sec if name == "step" else None)
-try:
-    cftc.refuse_unavailable(g, "src.cftl")
-    print("null")
-except lang.Refusal as e:
-    print(json.dumps([e.name, e.line, e.sentence]))
+def run():
+    try:
+        cftc.refuse_unavailable(g, "src.cftl")
+        return None
+    except lang.Refusal as e:
+        return [e.name, e.line, e.sentence]
+plain = run()
+cftc.NOT_BUILT_FP32 = ("compound",)
+print(json.dumps([plain, run()]))
 """
 
 
 def test_the_fp32_refusal_comes_before_the_mpmath_test():
-    """On a host without mpmath a compound(x, 3) at fp32 is refused by the
-    fp32 sentence, not the mpmath one: the refusal needs no import."""
+    """On a host without mpmath a compound(x, 3) at fp32 takes the mpmath
+    sentence naming compound (the table is empty: nothing is unbuilt at fp32),
+    and with the table given ("compound",) it is refused by the fp32 clause,
+    first, not the mpmath sentence: the clause needs no import."""
     b = n_graph("compound", 3, "fp32")
     r = subprocess.run([sys.executable, "-B", "-c", _NO_MPMATH_FP32,
                         str(ROOT)], input=b, capture_output=True)
     assert r.returncode == 0, r.stderr
-    name, line, sentence = json.loads(r.stdout)
+    plain, patched = json.loads(r.stdout)
+    name, line, sentence = plain
     assert (name, line) == ("routine-unavailable", None)
-    assert "compound is not built at fp32" in sentence \
+    assert "mpmath" in sentence and "compound" in sentence \
+        and "NOT_BUILT_FP32" not in sentence
+    name, line, sentence = patched
+    assert (name, line) == ("routine-unavailable", None)
+    assert "NOT_BUILT_FP32" in sentence and "compound(3)" in sentence \
         and "mpmath" not in sentence
 
 
 @needs_mpmath
 def test_not_built_fp32_is_exactly_what_mathlib_refuses_at_fp32():
     """cftc.NOT_BUILT_FP32 lists the routines of N_KEYED that mathlib does
-    not build at fp32 (compound): this test fails by name when mathlib builds
-    one of them and the table still lists it - and when the table stops
-    listing one mathlib still refuses - so that the parcel that builds
-    compound cannot leave it. pow, powr, pown and rootn are built there and
-    are not in it."""
+    not build at fp32: this test fails by name when mathlib builds one of
+    them and the table still lists it - and when the table stops listing one
+    mathlib still refuses - so that a parcel that builds or drops a name
+    cannot leave the table behind. Since parcel M3F3 mathlib builds all three
+    of N_KEYED (and pow and powr) at fp32 and the table is empty."""
     fp32 = FORMATS["fp32"]
     built = {}
     for op in N_KEYED:
@@ -863,8 +897,9 @@ def test_not_built_fp32_is_exactly_what_mathlib_refuses_at_fp32():
             ml.fragment(op, fp32, sf.RND_RNE, n=3)
             built[op] = True
         except ValueError as e:
-            assert f"{op} at fp32 is not built:" in str(e)
+            assert f"{op} at fp32 is not built" in str(e)
             built[op] = False
+    assert all(built.values()), built
     stale = [op for op in cftc.NOT_BUILT_FP32 if built[op]]
     assert not stale, (f"mathlib builds {stale} at fp32 and "
                        f"cftc.NOT_BUILT_FP32 still refuses them: delete them "
@@ -1384,19 +1419,28 @@ def test_the_room_table_of_the_five_pow_is_past_it_at_every_format_and_powr_at_f
     rootn at fp32 (parcel M3F2's, the triple word) need 28 or 29 and 27 or 28
     (MEASURED here by cftc's own allocator, over the five attributes and the
     three n; 29 is the room exactly, so a pown call at fp32 fits with no
-    value beside it to spare)."""
+    value beside it to spare). compound at fp32 (parcel M3F3's, the triple
+    word, 32 values live and r31) is PAST the room, as pow's is: it needs 33
+    registers under every attribute at each of the three n (MEASURED here,
+    by cftc's own allocator, 15 plans of 15; the INFERRED 33 of the brief,
+    30 less the cap being -2, a call spilling at once)."""
     assert ROOM == 29
     got = {op: _plans(op) for op in FIVE}
     assert len(got["pow"]) == len(got["powr"]) == 4 * 5 * 3
     assert all(len(got[op]) == len(formats_of(op)) * 5 * len(N_PLANS)
                for op in N_KEYED)
     past = {op: [r for r in rows if r[4] > ROOM] for op, rows in got.items()}
-    assert past["pown"] == past["rootn"] == past["compound"] == []
+    assert past["pown"] == past["rootn"] == []
     assert max(r[4] for op in N_KEYED for r in got[op]
                if r[0] != "fp32") == 23
     assert {r[4] for r in got["pown"] if r[0] == "fp32"} == {28, 29}
     assert {r[4] for r in got["rootn"] if r[0] == "fp32"} == {27, 28}
-    assert not [r for r in got["compound"] if r[0] == "fp32"]
+    assert {r[4] for r in got["compound"] if r[0] != "fp32"} == {21, 22, 23}
+    assert past["compound"] == [r for r in got["compound"]
+                                if r[0] == "fp32"]
+    assert len(past["compound"]) == 15
+    assert {(r[0], r[2], r[4]) for r in past["compound"]} == {
+        ("fp32", (), 33)}
     assert len(past["pow"]) == 33 and len(past["powr"]) == 5
     assert {(r[0], r[2], r[4]) for r in past["powr"]} == {("fp32", (), 30)}
     assert {(r[0], r[2], r[4]) for r in past["pow"]
@@ -1475,7 +1519,8 @@ MARKED = {("pow", "fp32"): 3, ("pow", "fp64"): 3, ("pow", "fp128"): 3,
           ("pown", "fp128"): 3, ("pown", "fp256"): 3, ("pown", "fp32"): 3,
           ("rootn", "fp32"): 2, ("rootn", "fp64"): 2,
           ("rootn", "fp128"): 2, ("rootn", "fp256"): 2, ("compound", "fp64"): 4,
-          ("compound", "fp128"): 6, ("compound", "fp256"): 6}
+          ("compound", "fp128"): 6, ("compound", "fp256"): 6,
+          ("compound", "fp32"): 4}
 
 
 @needs_mpmath
@@ -1483,8 +1528,7 @@ MARKED = {("pow", "fp32"): 3, ("pow", "fp64"): 3, ("pow", "fp128"): 3,
 @pytest.mark.parametrize("op", FIVE)
 def test_each_of_the_five_compiles_and_runs_as_lang_run_at_every_attribute(
         op, fmt_name):
-    """At every format where the routine compiles (the three not at fp32:
-    test_the_three_at_fp32_are_routine_unavailable_on_every_target) under
+    """At every format (all five at fp32 too, since parcel M3F3) under
     all five attributes: `next x = pow(x, y)` or `next x = pown(x, 3)` through
     cftc.compile_text, the manifest's routines naming the one instance, the
     image on seq.py against lang.run lane by lane - an unmarked lane's state
@@ -1493,8 +1537,6 @@ def test_each_of_the_five_compiles_and_runs_as_lang_run_at_every_attribute(
     on sw, sw:4096 and revision 8's three targets, and refused
     `target-feature` on revision 7's four (the sentence naming the
     routine)."""
-    if op == "compound" and fmt_name == "fp32":
-        pytest.skip("compound has no fp32: it is not built there")
     fmt = FORMATS[fmt_name]
     name = R.instance(op, 3 if op in N_KEYED else None)
     marks = {}
@@ -1768,20 +1810,25 @@ def test_the_rewrites_apply_in_a_tangent_section_and_equal_lang_run(
 
 @needs_mpmath
 @pytest.mark.parametrize("op", ("compound",))
-def test_compound_at_fp32_is_routine_unavailable_on_every_target(op):
-    """compound(x, 3) at fp32 is refused `routine-unavailable` (line None, the
-    sentence naming the instance and "compound is not built at fp32") on sw
-    and on revision 8's and revision 7's targets alike
-    - BEFORE `target-feature`, which revision 7's targets would otherwise
-    say - and a rewritten n at fp32 (pown(x, 2)) is not refused by name on
-    sw, and is refused nothing on revision 7's, being a multiplication."""
+def test_compound_at_fp32_compiles_on_sw_and_is_target_feature_on_revision_7s(
+        op):
+    """compound(x, 3) at fp32 is built since parcel M3F3: it compiles on sw
+    and on revision 8's three targets (one routine in the manifest's calls),
+    and revision 7's four (u50-rev7, u50-rev7-quad, u50-round2 and open-core,
+    which publish no flag control) refuse it `target-feature`, the sentence
+    naming the routine - open-core too, which pow's and powr's test below
+    skips at fp32 for a reason that is theirs (the same sentence is the
+    result there as here, MEASURED: it is a skip of the base's that this test
+    does not take over)."""
     t = source(op, "fp32")
-    for target in ("sw", *REV8, *NO_FLAG_CONTROL):
+    for target in ("sw", *REV8):
+        c = cftc.compile_text(t, 1, target=target, source="t.cftl")
+        assert c.manifest["routines"]["calls"] == {f"{op}(3)": 1}
+    for target in NO_FLAG_CONTROL:
         with pytest.raises(lang.Refusal) as e:
             cftc.compile_text(t, 1, target=target, source="t.cftl")
-        assert (e.value.name, e.value.line) == ("routine-unavailable", None)
-        assert f"{op}(3)" in e.value.sentence
-        assert "compound is not built at fp32" in e.value.sentence
+        assert e.value.name == "target-feature", (target, e.value.name)
+        assert f"{op}(3)" in e.value.sentence or op in e.value.sentence
     ok = cftc.compile_text(source("pown", "fp32", n=2), 1,
                            target="u50-rev7", source="t.cftl")
     assert ok.manifest["lowering"]["rewritten"]

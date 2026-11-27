@@ -182,7 +182,7 @@ fourth part, run after the inverse part at each format that has it: pow, powr,
 pown, rootn and compound, the fragments of parcels M3G1 and M3G2
 (mathlib.POW_NAMES at mathlib.POW_FORMATS, fp64, fp128 and fp256, under each
 attribute), which had run on seq.py alone, and since parcel M3F2 at fp32 too,
-for the four names built there. Same two shapes, lane counts, masks,
+for all five names (compound too, since parcel M3F3). Same two shapes, lane counts, masks,
 comparisons, refusals and remote leg, from a stream of their own (POW_SALT),
 with counters, summary, limits, needs and committed-lanes lines of their own,
 and a reach check of its own ("THE ROUTINE CORPUS'S POW PART DID NOT REACH
@@ -193,16 +193,15 @@ libcft's, and a mismatch prints "x = 0x.., y = 0x.." (atan2's is "y =, x =").
 pown, rootn and compound have one input and an integer operand n that is a
 constant of the fragment, so a FRAGMENT of the part is a pair (routine, n) and
 its key carries n (routine_programs, routine_fragments, POW_CORPUS_NS: n = 0, 1,
-3 and -2^63, rootn's 0 being refused by name): 65 fragments at each of the
-double word's formats, and at fp32 45 (9 pairs of a routine and an n: compound
-is not built there), 240 at the four, 480 programs a round; a line that names
+3 and -2^63, rootn's 0 being refused by name): since parcel M3F3 13 pairs of
+a routine and an n and so 65 fragments at each of the four formats, 260 in all,
+520 programs a round; a line that names
 one prints "pown(x, n = 3)" and a lane prints "x = 0x.., n = 3". Their lanes
 are python/tests/mathlib_pow_harness.py's, in the same five categories
-(pow_lanes). Since parcel M3F2 fp32 runs pow, powr, pown and rootn (the triple
-word); compound is not built there (its first-order budget is over 1 Bv at
-n = 1000 in the model), which the part's summary line says ("; fp32: compound
-is not run (refused by name at fp32 ...)"): a by-design absence and no SKIP,
-held by the part's "unbuilt" key and pow_clause. A fragment of the part must
+(pow_lanes). At fp32 (the triple word) the part runs all five names, the
+last three's lanes at compound's own regions there (the harness's
+REGION_NAMES_TW_C, whose cint regions reach the main path at a large n). A
+fragment of the part must
 compare at least POW_FRAG_FLOOR lanes a round (the reach check): each of its
 programs of a round draws at least one of 63 lanes or more.
 
@@ -2595,10 +2594,6 @@ def routine_counters():
     # (format, routine, attribute, n) it drew: n is the integer operand of a
     # pow part's pown, rootn and compound fragment and None for every other
     C["fragments"] = set()
-    # (format, the routines of the part that are not built at it): the pow
-    # part's by-design absence of compound at fp32 (parcel M3F2), said in the
-    # summary and no SKIP
-    C["unbuilt"] = []
     # the pow part's per-fragment floor: lanes compared, programs compared and
     # programs the device refused, by (format, routine, attribute, n)
     C["frag_lanes"] = collections.Counter()
@@ -2664,27 +2659,14 @@ def routine_label(fn, n=None):
     return fn if n is None else f"{fn}(x, n = {n})"
 
 
-def pow_built_at(ml, fn, fmt_name):
-    """The pow part's routine `fn` is built at the format named: at the formats
-    of mathlib.POW_FORMATS all five; at fp32 (the triple word) the names whose
-    mathlib.POW_LIVE_CAP row has an fp32 key (pow, powr, pown and rootn, parcel
-    M3F2: compound has none and is refused by name there). A public table of
-    mathlib is read, no private one."""
-    if fmt_name != "fp32":
-        return True
-    return "fp32" in ml.POW_LIVE_CAP[fn]
-
-
-def routine_fragments(ml, part, fmt_name=None):
+def routine_fragments(ml, part):
     """[(routine, n)] of one part, in the order it draws them. n is None for
     all but the pow part's pown, rootn and compound, which have one fragment at
     each n of POW_CORPUS_NS (rootn's 0 is refused by name, mathlib.pow_n, and
-    is not one). `fmt_name` leaves out of the pow part what is not built at that
-    format (compound at fp32, pow_built_at); None is the double word's list."""
+    is not one): 13 pairs for the pow part, at every format (since parcel
+    M3F3 all five names are built at all four)."""
     out = []
     for fn in routine_part_names(ml, part):
-        if part == "pow" and fmt_name and not pow_built_at(ml, fn, fmt_name):
-            continue
         if part == "pow" and fn in ml.POW_INT_NAMES:
             out += [(fn, n) for n in POW_CORPUS_NS
                     if not (fn == "rootn" and n == 0)]
@@ -3263,14 +3245,22 @@ def pow_edge_pool(ph, fn, fmt, n_op):
                                  POW_EDGE_SEED + i)
         else:
             # fp32 has no ZONE_BIG key: the harness's own list of regions
+            # (compound's, with the cint regions that reach the main path at
+            # a large n, its own sampler)
+            tw_c = fmt.name == "fp32" and fn == "compound"
             for i, region in enumerate(
+                    ph.REGION_NAMES_TW_C if tw_c else
                     ph.REGION_NAMES_TW_N if fmt.name == "fp32"
                     else ph.region_names_n(fn, fmt)):
-                if ph.region_n_of(region, fmt) not in (n_op, None):
+                rn = (ph.tw_c_region_n_of(region) if tw_c
+                      else ph.region_n_of(region, fmt))
+                if rn not in (n_op, None):
                     continue
-                out += [x for x, k in ph.region_n(fmt, fn, region, POW_EDGE_N,
-                                                  POW_EDGE_SEED + i)
-                        if k == n_op]
+                lanes = (ph.tw_c_region(region, POW_EDGE_N, POW_EDGE_SEED + i)
+                         if tw_c else
+                         ph.region_n(fmt, fn, region, POW_EDGE_N,
+                                     POW_EDGE_SEED + i))
+                out += [x for x, k in lanes if k == n_op]
         return list(dict.fromkeys(out))
     return _routine_cached(("pedge", fmt.name, fn, n_op), make)
 
@@ -3531,9 +3521,8 @@ def routine_corpus(lib, dev, fmt, name, args, MR, part="six"):
     (parcel M4P: atan, asin, acos and atan2, at the formats of
     mathlib.INV_FORMATS, fp32 since parcel M4F2) or "pow" (parcel M3P: pow,
     powr, pown, rootn and compound, at the formats of mathlib.POW_FORMATS; the
-    last three at each n of POW_CORPUS_NS, one fragment each; at fp32 the
-    triple word's four, compound not built there and named in MR["unbuilt"]),
-    each from a stream of its own and lanes of its own, MR being that part's
+    last three at each n of POW_CORPUS_NS, one fragment each; at fp32, the
+    triple word's), each from a stream of its own and lanes of its own, MR being that part's
     counters."""
     mods = routine_modules()
     if mods is None:
@@ -3545,16 +3534,8 @@ def routine_corpus(lib, dev, fmt, name, args, MR, part="six"):
         ih = inv_modules()
     if part == "pow":
         ph = pow_modules()
-        if fmt not in ml.POW_FORMATS and fmt.name != "fp32":
-            MR["unbuilt"].append((name, tuple(ml.POW_NAMES)))
-            return
     corpus, suffix, _word, salt = ROUTINE_PART[part]
-    fragments = routine_fragments(ml, part, name)
-    if part == "pow":
-        gone = tuple(fn for fn in ml.POW_NAMES
-                     if fn not in {f for f, _n in fragments})
-        if gone:
-            MR["unbuilt"].append((name, gone))
+    fragments = routine_fragments(ml, part)
     # a lane prints its pair in its routine's order: atan2's is (y, x), pow's
     # and powr's (x, y)
     order = "xy" if part == "pow" else "yx"
@@ -3893,24 +3874,7 @@ def routine_summary(MC, what, part="six"):
             + ", ".join(f"{label} {MC['raised_' + label]}"
                         for label, _b in ROUTINE_FLAGS)
             + f"; {MC['ident']} lanes where seq.py's deposits are "
-            f"mathlib.evaluate's"
-            + (pow_clause(MC) if part == "pow" else ""))
-
-
-def pow_clause(MC):
-    """The pow part's by-design absences, in words (not a SKIP, which fails
-    every --require-all run): '' where every routine of the part is run at
-    every format asked for. Since parcel M3F2 the part runs at fp32 for pow,
-    powr, pown and rootn, and compound is not built there: MC["unbuilt"] holds
-    (format, the routines left out), written by routine_corpus from what
-    routine_fragments leaves out."""
-    if not MC["unbuilt"]:
-        return ""
-    return "; " + "; ".join(
-        f"{fmt}: {', '.join(gone)} {'is' if len(gone) == 1 else 'are'} not "
-        f"run (refused by name at {fmt}: compound's first-order budget is "
-        f"over 1 Bv at n = 1000 in the model)"
-        for fmt, gone in MC["unbuilt"])
+            f"mathlib.evaluate's")
 
 
 def pow_floor_findings(MC, rounds, floor=POW_FRAG_FLOOR):
@@ -4016,7 +3980,7 @@ def pow_family_line(MP, ph):
             cells.append(f"{r} " + "/".join(str(MP[f"{tag} {name} {r}"])
                                             for tag in ("centre", "struct")))
         parts.append(f"{name}: " + ", ".join(cells))
-        for fn, n_op in routine_fragments(ml, "pow", name):
+        for fn, n_op in routine_fragments(ml, "pow"):
             label = routine_label(fn, n_op)
             if not pow_struct(ph, fn, fmt, n_op)[0]:
                 no_mark.setdefault(label, []).append(name)
@@ -4522,9 +4486,6 @@ def main():
         routine_limits(MP["caps"], "pow")
         routine_needed("pow")
         print(pow_family_line(MP, pow_modules()))
-    elif MP["unbuilt"]:
-        print(f"the routine corpus's pow part ran no program"
-              f"{pow_clause(MP)}")
     bad += (S["bad"] + X["bad"] + M["bad"] + R["bad"] + ceiling_bad
             + F["bad"] + MR["bad"] + MT["bad"] + MI["bad"] + MP["bad"])
     if DEVICE is not None:
@@ -4617,10 +4578,10 @@ def main():
         # every format that was run - so a loop that drops a fragment, a
         # shape or a round is counted short here, whatever else it compares
         mlib = routine_modules()[0]
-        # the pow part's fragments differ by format (compound is not built at
-        # fp32), so the count is taken per format and summed
+        # the count is taken per format and summed (the pow part's fragments
+        # are the same 13 pairs at each of the four, since parcel M3F3)
         def frags_at(k, mlib=mlib, part=part):
-            return (len(routine_fragments(mlib, part, k))
+            return (len(routine_fragments(mlib, part))
                     * len(sf.RND_MODES))
         rounds = routine_rounds(args)
         want_drawn = rounds * len(ROUTINE_SHAPES) * sum(
