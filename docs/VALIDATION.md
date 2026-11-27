@@ -30073,7 +30073,7 @@ M3F2 builds pown and rootn at fp32, so the sweep generator no longer skips them,
 - The clone's status was 0 after; its records' sums 13 of 13 OK on this desktop.
 - **This paragraph,** and the end of M3F2's merge entry above, are the one change after the re-gate. Both are docs only, and docs and generated are run again before the push.
 
-## Parcel M3F3: compound at fp32 on the triple word, M3XN2's fixB (2026-11-27)
+## 2026-11-27 - Parcel M3F3: compound at fp32 on the triple word, M3XN2's fixB (2026-11-27)
 
 Base d38904af (main as pushed 2026-11-26). The parcel builds compound at fp32 in the golden generator (python/cft_golden/mathlib.py, the section "fp32: compound on the triple word"), instruction for instruction as docs/studies/m3/pw32c.py builds it with its variant fixB, on a copy of M3F2's `_pow_tw_n_core` (decision D1: M3F2's functions are untouched); gives routines.LIVE_CAP["compound"] its fp32 key (32); runs seq_check's pow part at fp32 for all five names; and empties cftc's table of the names not built at fp32.
 
