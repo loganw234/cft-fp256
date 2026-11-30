@@ -53,6 +53,19 @@
 #  35  a line of chunks.jsonl that does not parse: refused by name
 #  36  the harness's own fault: exit 2, never a red
 #  37  compare: a chunk run twice with different sums exits 1
+#  38  hip-fmadiff naming the probe's GPU on another bus (two cards alike), or
+#      a line without a bus or not of the form, 39 another GPU on the
+#      probe's bus: the start refused (each term of the device test)
+#  40  chunk 0 at another seed or size, or a format with no fuzz or edge row
+#      in the sums file: not held to the record (exit 0)
+#  41  --arms and --formats: only the arms selected run
+# and, since send-back 3, scenarios more in cases 2 (a resume of a whole
+# file says nothing torn), 14 (a referee case's flags alone), 16 (a control
+# with no line), 25 (a lane alone that exits 1 with no line), 28 (a tool's
+# exit 1 with no line is a red), 29 (a line with two faults is named by its
+# first) and 30 (rows of five fields, an unknown row of six). Every operand
+# of every and/or of the harness was run as a one-term mutant; each turns a
+# case red or is named below.
 # With --mutants each check is run again against a copy of the harness with
 # one marked line (# CAMPAIGN-<name>) deleted, and must then FAIL, by name.
 # What it cannot show: the real tools' behaviour on a GPU (the sample, the
@@ -75,7 +88,17 @@
 #  - the fsync of each chunk's line (a power loss alone shows it)
 #  - an interrupt's exit 3 (a Windows process cannot catch SIGTERM; the resume
 #    on both GPUs showed SIGTERM and SIGKILL)
-#  - argparse's own refusals of a missing or unknown argument (exit 2).
+#  - argparse's own refusals of a missing or unknown argument (exit 2)
+#  - the preflight plants' exit 1 and the lane alone's exit and count (one
+#    count drives the tool's exit and its count)
+#  - the environment guard's own terms (behind UNSET, as the guard is)
+#  - chunk 0's row lookup (SUMS-ROWS holds 16 distinct keys of each kind)
+#  - an empty chunks.jsonl called torn (the harness never leaves one), and
+#    keep_c's index past the cases (it comes from zipping the case lines)
+#  - no plant as False rather than None (read alike everywhere)
+#  - and, not checks: make_plan's presets, which processes take the lock,
+#    status's torn-line note, the header's "not given", the note every
+#    hundredth chunk, SHA256SUMS, and the end's summary and hours.
 # Run by hand and recorded; no stage runs it.
 #   bash verify/test-hip-campaign.sh [--python PY] [--mutants]
 set -u
@@ -144,6 +167,8 @@ def lanes(tool, n, seed, o, plants):
         print(f"{tool}: a scripted exit {rc}"); sys.exit(rc)
     if key in c.get("silent", []):
         sys.exit(0)
+    if key in c.get("silent1", []):
+        sys.exit(1)
     base = int(o["base"])
     differ = 0
     if plant:
@@ -238,7 +263,7 @@ def corpus(argv, plants):
         fmt, esz, n = struct.unpack_from("<IIQ", raw, 8)
         tail = bytearray(raw[24 + 3 * n * esz + n:])
         if bad is not None:
-            tail[bad * esz] ^= 1
+            tail[n * esz + bad if c.get("flag") else bad * esz] ^= 1
         op.write_bytes(bytes(tail))
         print(f"elementwise fp: {n} cases; pass 1 (a case a call) 0.0 s, pass 2 (five calls) 0.0 s "
               f"and agreed with pass 1; against the corpus's expected values "
@@ -455,6 +480,7 @@ c2() {   # resume: exactly the chunks not done run again; a tool's exit 2 stops 
   camp s2 plan1.txt; rc=$?
   [ $rc = 0 ] || { fail "the resumed run exited $rc: $(tail -n 1 "$T/run.txt")"; return; }
   greens > "$T/g2"
+  ! grep -q "last line is torn" "$T/run.txt" || { fail "a resume of a whole chunks.jsonl called its last line torn"; return; }
   planids plan1.txt | comm -23 - "$T/g1" > "$T/want2"
   cmp -s "$T/g2" "$T/want2" || { fail "the resumed run ran $(wc -l < "$T/g2") chunks, not the $(wc -l < "$T/want2") left ($(comm -12 "$T/g1" "$T/g2" | head -n 2 | tr '\n' ' ')ran again)"; return; }
   ids s2 > "$T/i2"; planids plan1.txt | cmp -s - "$T/i2" || fail "chunks.jsonl is not the plan's ids once each"
@@ -601,7 +627,11 @@ c14() {  # a difference in the fuzz arm and in the referee arm: the case kept
   printf 'D-fp128 D fp128 - - 20261120 1250 1 15\n' > "$T/plan5.txt"
   camp s14b plan5.txt; rc=$?
   [ $rc = 1 ] || { fail "a referee case differing: exit $rc"; return; }
-  grep -q '^case 7 ' "$T/s14b/case-D-fp128-0.txt" || fail "the referee's case file does not name case 7"
+  grep -q '^case 7 ' "$T/s14b/case-D-fp128-0.txt" || { fail "the referee's case file does not name case 7"; return; }
+  reset s14b; ctl '{"corrupt": {"label": "fixed", "case": 7, "flag": true}}'
+  camp s14b plan5.txt; rc=$?     # and one differing in its flags alone
+  [ $rc = 1 ] || { fail "a referee case's flags differing: exit $rc"; return; }
+  grep -q '^case 7 ' "$T/s14b/case-D-fp128-0.txt" || fail "the referee's case file does not name case 7 (its flags)"
 }
 c15() {  # the campaign's own plant: the plants' build under fixed-rmm stops at chunk 0
   reset s15
@@ -621,7 +651,11 @@ c16() {  # a preflight control (no plant) that is not green: the start refused, 
   camp s16 plan4.txt; local rc=$?
   [ $rc = 4 ] || { fail "a control that differs: exit $rc"; return; }
   has "no plant, fp128 fma" || return
-  [ ! -e "$T/s16/campaign.json" ] || fail "a header was written"
+  [ ! -e "$T/s16/campaign.json" ] || { fail "a header was written"; return; }
+  reset s16; ctl '{"silent": ["fp128-mul-study-0"]}'
+  camp s16 plan4.txt; rc=$?      # and a control (and its plant) that prints no line
+  [ $rc = 4 ] || { fail "a control with no line: exit $rc"; return; }
+  has "no plant, fp128 mul"
 }
 c17() {  # chunk 0 not the recorded sums (arm A here; arm B's is the same line): a red of kind record
   reset s17; sumsx sums-a.txt "fmadiff fp256 study fma" || { fail "no row to move"; return; }
@@ -685,7 +719,11 @@ c25() {  # a red whose first lane does not differ alone: RED.json says it does n
   reset s25; ctl '{"exit": {"fp128-add-edge-1073741824": 1}, "red_lanes": []}'
   camp s25 plan1.txt; local rc=$?
   [ $rc = 1 ] || { fail "the scripted exit 1 gave exit $rc"; return; }
-  grep -q '"reproduces": false' "$T/s25/RED.json" || fail "RED.json does not say the lane alone does not reproduce"
+  grep -q '"reproduces": false' "$T/s25/RED.json" || { fail "RED.json does not say the lane alone does not reproduce"; return; }
+  reset s25; ctl '{"exit": {"fp128-add-edge-1073741824": 1}, "silent1": ["fp128-add-edge-1073741829"]}'
+  camp s25 plan1.txt; rc=$?      # and a lane alone that exits 1 with no line: kept as not reproducing
+  [ $rc = 1 ] || { fail "a red whose lane alone prints nothing: exit $rc"; return; }
+  grep -q '"reproduces": false' "$T/s25/RED.json" 2>/dev/null || fail "RED.json does not say the silent lane alone does not reproduce"
 }
 c26() {  # arm C runs resident on chunk 0, one chunk in ten, and not on chunk 1
   reset s26; camp s26 plan1.txt || { fail "the run exited $?"; return; }
@@ -704,7 +742,11 @@ c28() {  # a tool's exit 0 with no last line of its form: exit 2, neither green 
   camp s28 plan1.txt; local rc=$?
   [ $rc = 2 ] || { fail "exit 0 and no last line: exit $rc"; return; }
   has "exit 0 and no last line" || return
-  [ ! -e "$T/s28/RED.json" ] || fail "it wrote RED.json"
+  [ ! -e "$T/s28/RED.json" ] || { fail "it wrote RED.json"; return; }
+  reset s28; ctl '{"silent1": ["fp256-fma-study-1073741824"]}'
+  camp s28 plan1.txt; rc=$?      # and its exit 1 with no last line: a red, kept
+  [ $rc = 1 ] || { fail "exit 1 and no last line: exit $rc"; return; }
+  [ -e "$T/s28/RED.json" ] || fail "exit 1 and no last line wrote no RED.json"
 }
 c29() {  # a plan line not of the form, an arm twice, no arm, an --until not of the form: refused by name (exit 4)
   local x want rc i=0
@@ -728,24 +770,37 @@ A-x A fp256 fma study 20261110 1073741824 1,x 22|chunks as a count or a list
 A-x A fp256 fma study 20261110 1073741824 3 fast|chunks as a count or a list
 D-x D fp128 - - 20261120 131251 2 15|a multiple of 5 cases
 # a comment alone|the plan names no arm
+A-x E fp256 fma study 20261110 1073741824 3|nine fields wanted
+A-x A fp256 div study 20261110 1073741824 3|nine fields wanted
+C-x C fp256 fma - 17 300 2|nine fields wanted
+A-x A fp256 fma study s1 1073741824 3|nine fields wanted
+D-x D fp128 - - 20261120 131251 2|nine fields wanted
 EOF
   reset s29; { cat "$T/plan4.txt"; cat "$T/plan4.txt"; } > "$T/plan9.txt"
   camp s29 plan9.txt; rc=$?
   [ $rc = 4 ] || { fail "an arm twice: exit $rc"; return; }
   has "an arm named twice" || return
+  reset s29; { cat "$T/plan4.txt"; echo "A-fp256-fma-study A fp256 fma study 20261110 1073741824 4"; } > "$T/plan9.txt"
+  camp s29 plan9.txt; rc=$?      # an arm twice with eight fields: named by its first fault
+  [ $rc = 4 ] || { fail "an arm twice with eight fields: exit $rc"; return; }
+  has "nine fields wanted" || return
   reset s29; camp s29 plan4.txt --until "soon"; rc=$?
   [ $rc = 4 ] || { fail "--until soon: exit $rc"; return; }
   has "--until is"
 }
 c30() {  # a sums file with a line not understood, or a row of each kind missing: refused by name (exit 4)
   local x rc
-  for x in garbage fmadiff progdiff plant; do
+  for x in garbage fmadiff progdiff plant five-fmadiff five-plant five-fuzz six-unknown; do
     reset s30
-    if [ $x = garbage ]; then { cat "$T/sums.txt"; echo "nonsense row"; } > "$T/sums-x.txt"
-    else awk -v k="$x" '$1 == k && !d { d = 1; next } { print }' "$T/sums.txt" > "$T/sums-x.txt"; fi
+    case $x in
+      garbage) { cat "$T/sums.txt"; echo "nonsense row"; } > "$T/sums-x.txt" ;;
+      five-*) { cat "$T/sums.txt"; awk -v k="${x#five-}" '$1 == k { print $1, $2, $3, $4, $5; exit }' "$T/sums.txt"; } > "$T/sums-x.txt" ;;
+      six-unknown) { cat "$T/sums.txt"; echo "nonsense a b c d e"; } > "$T/sums-x.txt" ;;
+      *) awk -v k="$x" '$1 == k && !d { d = 1; next } { print }' "$T/sums.txt" > "$T/sums-x.txt" ;;
+    esac
     camp s30 plan4.txt --sums "$TW/sums-x.txt"; rc=$?
     [ $rc = 4 ] || { fail "a sums file with $x: exit $rc"; return; }
-    if [ $x = garbage ]; then has "a line not understood" || return; else has "rows wanted" || return; fi
+    case $x in fmadiff|progdiff|plant) has "rows wanted" || return ;; *) has "a line not understood" || return ;; esac
   done
 }
 c31() {  # the start's identity: a tool not there, a tree with no commit, a probe that fails, prints
@@ -825,7 +880,51 @@ c37() {  # compare: one chunk run twice with different sums exits 1, naming it
 }
 
 CASES="c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17 c18 c19 c20 c21 c22 c23 c24 c25 c26"
-CASES="$CASES c27 c28 c29 c30 c31 c32 c33 c34 c35 c36 c37"
+c38() {  # hip-fmadiff naming the probe's GPU on another bus (two cards alike), or a line without a
+         # bus or not of the form: the start refused (exit 4)
+  local x rc
+  for x in '{"fxdev": "NVIDIA GeForce RTX 5060 Ti (sm_120, bus 0000:06:00.0)"}' \
+           '{"fxdev": "NVIDIA GeForce RTX 5060 Ti"}' \
+           '{"dev": "NVIDIA GeForce RTX 5060 Ti (sm_120, 36 multiprocessors, 16283 MiB), HIP platform nvidia, runtime 12090, driver 13040; of 1 visible, CUDA_VISIBLE_DEVICES=1"}'; do
+    reset s38; ctl "$x"
+    camp s38 plan4.txt; rc=$?
+    [ $rc = 4 ] || { fail "$x: exit $rc"; return; }
+    has "does not name the probe's device" || return
+  done
+}
+c39() {  # hip-fmadiff naming another GPU on the probe's bus: the start refused (exit 4)
+  reset s39; ctl '{"fxdev": "NVIDIA GeForce RTX 4070 (sm_89, bus 0000:05:00.0)"}'
+  camp s39 plan4.txt; local rc=$?
+  [ $rc = 4 ] || { fail "another GPU on the same bus: exit $rc"; return; }
+  has "does not name the probe's device"
+}
+c40() {  # chunk 0 at another seed or size, or a format the sums file has no row of: not held to the
+         # record, green (exit 0)
+  local x rc
+  awk '!($1 == "fuzz" && $2 == "fp256") && !($1 == "edge" && $2 == "fp128")' "$T/sums.txt" > "$T/sums-n.txt"
+  while IFS='|' read -r x s; do
+    reset s40; printf '%s\n' "$x" > "$T/plan11.txt"
+    camp s40 plan11.txt --sums "$TW/$s" < /dev/null; rc=$?
+    [ $rc = 0 ] || { fail "$x ($s): exit $rc"; return; }
+  done <<'EOF'
+A-s A fp256 fma study 7 1073741824 1 22|sums.txt
+C-s C fp256 - - 18 300 1 60|sums.txt
+C-t C fp256 - - 17 100 1 60|sums.txt
+D-s D fp128 - - 7 131250 1 15|sums.txt
+D-t D fp128 - - 20261120 1250 1 15|sums.txt
+C-n C fp256 - - 17 300 1 60|sums-n.txt
+D-n D fp128 - - 20261120 131250 1 15|sums-n.txt
+EOF
+}
+
+c41() {  # --arms and --formats: only the arms selected run (here arm A at fp128)
+  reset s41; camp s41 plan1.txt --arms A --formats fp128; local rc=$?
+  [ $rc = 0 ] || { fail "a selection: exit $rc"; return; }
+  local got; got=$(ids s41 | tr '\n' ' ')
+  [ "$got" = "A-fp128-add-edge:0 A-fp128-add-edge:1 " ] || fail "the selection ran $got"
+}
+
+CASES="$CASES c27 c28 c29 c30 c31 c32 c33 c34 c35 c36 c37 c38 c39 c40 c41"
 nf=0; nc=0
 for c in $CASES; do
   nc=$((nc + 1)); why=""
