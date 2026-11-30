@@ -138,29 +138,19 @@ def read_plan(text):
         s = line.split("#", 1)[0].split()
         if not s:
             continue
-        why = None
-        if len(s) != 9:
-            why = "nine fields wanted (arm kind format op stream seed size chunks est-seconds)"
-        elif s[1] not in "ABCD" or len(s[1]) != 1 or s[2] not in FMTS:
-            why = "a kind of A, B, C or D and a format of fp256 or fp128 wanted"
-        elif s[1] in "AB" and (s[3] not in OPS or s[4] not in STREAMS):
-            why = "an op (fma, add, sub, mul) and a stream (study, edge) wanted"
-        elif s[1] in "CD" and (s[3], s[4]) != ("-", "-"):
-            why = "arms C and D take '-' for op and stream"
-        elif not re.fullmatch(r"\d+", s[5]) or not re.fullmatch(r"[1-9]\d*", s[6]):
-            why = "a seed and a size above zero wanted"
-        elif not re.fullmatch(r"\d+(,\d+)*", s[7]) or not re.fullmatch(r"[0-9.]+", s[8]):
-            why = "chunks as a count or a list i,j,k, and the estimated seconds a chunk"
-        elif s[1] == "D" and int(s[6]) % 5:
-            why = "fma_edge_corpus.py takes a multiple of 5 cases"
-        elif s[0] in seen:
-            why = "an arm named twice"
-        if why:
-            raise Stop(4, f"the plan's line {no}, {line.strip()!r}: {why}")
+        why = None      # each check one line, the first that fails names the line (an elif chain)
+        if len(s) != 9: why = "nine fields wanted (arm kind format op stream seed size chunks est-seconds)"  # noqa: E701,E501 CAMPAIGN-PLAN-FIELDS
+        if not why and (s[1] not in "ABCD" or len(s[1]) != 1 or s[2] not in FMTS): why = "a kind of A, B, C or D and a format of fp256 or fp128 wanted"  # noqa: E701,E501 CAMPAIGN-PLAN-KIND
+        if not why and s[1] in "AB" and (s[3] not in OPS or s[4] not in STREAMS): why = "an op (fma, add, sub, mul) and a stream (study, edge) wanted"  # noqa: E701,E501 CAMPAIGN-PLAN-OPS
+        if not why and s[1] in "CD" and (s[3], s[4]) != ("-", "-"): why = "arms C and D take '-' for op and stream"  # noqa: E701,E501 CAMPAIGN-PLAN-DASH
+        if not why and (not re.fullmatch(r"\d+", s[5]) or not re.fullmatch(r"[1-9]\d*", s[6])): why = "a seed and a size above zero wanted"  # noqa: E701,E501 CAMPAIGN-PLAN-SEED
+        if not why and (not re.fullmatch(r"\d+(,\d+)*", s[7]) or not re.fullmatch(r"[0-9.]+", s[8])): why = "chunks as a count or a list i,j,k, and the estimated seconds a chunk"  # noqa: E701,E501 CAMPAIGN-PLAN-CHUNKS
+        if not why and s[1] == "D" and int(s[6]) % 5: why = "fma_edge_corpus.py takes a multiple of 5 cases"  # noqa: E701,E501 CAMPAIGN-PLAN-FIVE
+        if not why and s[0] in seen: why = "an arm named twice"   # noqa: E701 CAMPAIGN-PLAN-TWICE
+        if why: raise Stop(4, f"the plan's line {no}, {line.strip()!r}: {why}")  # noqa: E701 CAMPAIGN-PLAN-REFUSE
         seen.add(s[0])
         arms.append(Arm(s))
-    if not arms:
-        raise Stop(4, "the plan names no arm")
+    if not arms: raise Stop(4, "the plan names no arm")           # noqa: E701 CAMPAIGN-PLAN-EMPTY
     return arms
 
 
@@ -223,10 +213,9 @@ def read_sums(path):
             s["plant"].append((f[4], f[1], f[3], int(f[5])))
         elif f[0] in ("fuzz", "edge") and len(f) == 6:
             s[f[0]][f[1]] = (f[4], f[5])
-        else:
-            raise Stop(4, f"the sums file {path}: a line not understood: {line!r}")
-    if len(s["fmadiff"]) != 16 or len(s["progdiff"]) != 16 or len(s["plant"]) != 8:
-        raise Stop(4, f"the sums file {path}: 16 fmadiff, 16 progdiff and 8 plant rows wanted")
+        else: raise Stop(4, f"the sums file {path}: a line not understood: {line!r}")  # noqa: E701 CAMPAIGN-SUMS-LINE
+    w = f"the sums file {path}: 16 fmadiff, 16 progdiff and 8 plant rows wanted"
+    if len(s["fmadiff"]) != 16 or len(s["progdiff"]) != 16 or len(s["plant"]) != 8: raise Stop(4, w)  # noqa: E701,E501 CAMPAIGN-SUMS-ROWS
     return s
 
 
@@ -356,8 +345,7 @@ class Campaign:
         idn["tools"] = {}
         for nm in names + ["plants:hip-fmadiff"]:
             p = self.tool(nm.split(":")[-1], plants=nm.startswith("plants:"))
-            if not p.is_file():
-                raise Stop(4, f"the tool {p} is not there")
+            if not p.is_file(): raise Stop(4, f"the tool {p} is not there")  # noqa: E701 CAMPAIGN-TOOL-THERE
             ld = subprocess.run(self.argv0(a.ldd) + [str(p)], stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
             ln = next((l.strip() for l in ld.splitlines()
@@ -369,24 +357,23 @@ class Campaign:
                             stderr=subprocess.STDOUT).stdout.decode().strip()
         dirty = subprocess.run(self.argv0(a.git) + ["-C", a.tree, "status", "--porcelain"],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode()
-        if not re.fullmatch(r"[0-9a-f]{40}", hd):
-            raise Stop(4, f"the tree {a.tree} gives no commit: {hd[:200]}")
+        if not re.fullmatch(r"[0-9a-f]{40}", hd): raise Stop(4, f"the tree {a.tree} gives no commit: {hd[:200]}")  # noqa: E701,E501 CAMPAIGN-TREE-COMMIT
         idn["commit"], idn["status"] = hd, "clean" if not dirty.strip() else "DIRTY"
         out, rc, _s = self.proc(self.argv0(self.tool("hip-test")) + ["hip:0", "-l", "open"],
                                 self.env(info=True))
         info = next((l for l in out.splitlines() if l.startswith("cft hip: hip:0 = ")), "")
-        if rc != 0 or not info:
-            raise Stop(4, f"the device probe (hip-test hip:0 -l open) exited {rc} with no "
-                          f"CFT_HIP_INFO line: {out.strip()[-300:]}")
-        if "; tier generic, " not in info or "; of 1 visible" not in info:
-            raise Stop(4, f"the device probe does not say tier generic and one GPU visible: {info}")
+        w = (f"the device probe (hip-test hip:0 -l open) exited {rc} with no "
+             f"CFT_HIP_INFO line: {out.strip()[-300:]}")
+        if rc != 0 or not info: raise Stop(4, w)                  # noqa: E701 CAMPAIGN-PROBE
+        w = f"the device probe does not say tier generic and one GPU visible: {info}"
+        if "; tier generic, " not in info or "; of 1 visible" not in info: raise Stop(4, w)  # noqa: E701,E501 CAMPAIGN-PROBE-TIER
         idn["info"], idn["device"] = info, devpart(info)
         out, rc, _s = self.proc(self.argv0(self.tool("hip-fmadiff")) + ["diff", "1", "20261110"],
                                 self.env())
         m = FX.search(out)
-        if not m or not self.fx_device_ok(m.group(7), idn["device"]):
-            raise Stop(4, f"hip-fmadiff's own line does not name the probe's device "
-                          f"({idn['device']}): {out.strip()[-300:]}")
+        w = (f"hip-fmadiff's own line does not name the probe's device "
+             f"({idn['device']}): {out.strip()[-300:]}")
+        if not m or not self.fx_device_ok(m.group(7), idn["device"]): raise Stop(4, w)  # noqa: E701,E501 CAMPAIGN-FX-PROBE
         idn["fmadiff_device"] = m.group(7)
         idn["tier"] = "generic"
         return idn
@@ -419,9 +406,9 @@ class Campaign:
         if hdr["plan"] != plan_text: why.append(w)                # noqa: E701 CAMPAIGN-PLAN-HOLD
         w = f"the plant is {self.plant}, the header's {hdr.get('plant')}"
         if hdr.get("plant") != self.plant: why.append(w)          # noqa: E701 CAMPAIGN-PLANT-HOLD
-        if why:
-            raise Stop(4, "this state was made by another build: " + "; ".join(why)
-                          + " - a campaign does not cross a build; start a new state")
+        w = ("this state was made by another build: " + "; ".join(why)
+             + " - a campaign does not cross a build; start a new state")
+        if why: raise Stop(4, w)                                  # noqa: E701 CAMPAIGN-HOLD-REFUSE
 
     # -- the preflight: the lane plants red at the stage's counts, green without
     def preflight(self, sums, dev):
@@ -450,9 +437,9 @@ class Campaign:
                 if not (rc == 0 and m and m.group(8) == "0" and m.group(18) == "GREEN"): bad.append(w)  # noqa: E701,E501 CAMPAIGN-PREFLIGHT-CONTROL
                 got.append({"plant": "none", "format": fmt, "op": op,
                             "lanes": int(m.group(8)) if m else None, "rc": rc})
-        if bad:
-            raise Stop(4, "the preflight: " + "; ".join(bad) + " - a campaign whose plants are "
-                          "not red proves nothing, so it does not start")
+        w = ("the preflight: " + "; ".join(bad) + " - a campaign whose plants are "
+             "not red proves nothing, so it does not start")
+        if bad: raise Stop(4, w)                                  # noqa: E701 CAMPAIGN-PREFLIGHT-REFUSE
         return got
 
     # -- the state's chunk file
@@ -473,11 +460,13 @@ class Campaign:
             raw = raw[:cut]
         ids = {f"{x.name}:{k}" for x in arms for k in x.ks}
         for no, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+            unread = False
             try:
                 r = json.loads(line)
                 cid = r["id"]
             except (ValueError, KeyError, TypeError):
-                raise Stop(4, f"chunks.jsonl's line {no} does not parse: {line[:200]!r}")
+                unread = True
+            if unread: raise Stop(4, f"chunks.jsonl's line {no} does not parse: {line[:200]!r}")  # noqa: E701,E501 CAMPAIGN-PARSE-REFUSE
             w = f"chunks.jsonl names the chunk {cid} twice (lines {done.get(cid, {}).get('_line')} and {no})"
             if cid in done: raise Stop(4, w)                      # noqa: E701 CAMPAIGN-DUP-REFUSE
             w = f"chunks.jsonl's line {no} names {cid}, which is not in the plan"
@@ -569,9 +558,8 @@ class Campaign:
                                        "ms_generic", "ms_fixed", "wall_tool", "plants",
                                        "verdict"), m.groups()))
                     fields["op"] = fields["op"] or "fma"
-                    if not self.fx_device_ok(fields["device"], dev):
-                        raise Stop(2, f"{arm.name}:{k}: hip-fmadiff ran on {fields['device']}, "
-                                      f"not the header's device ({dev})")
+                    w = f"{arm.name}:{k}: hip-fmadiff ran on {fields['device']}, not the header's device ({dev})"
+                    if not self.fx_device_ok(fields["device"], dev): raise Stop(2, w)  # noqa: E701 CAMPAIGN-FX-CHUNK-DEVICE
             else:
                 args = ["diff", str(arm.size), str(arm.seed), "--op", arm.op, "--stream",
                         arm.stream, "--format", arm.fmt, "--base", str(base)]
@@ -591,14 +579,14 @@ class Campaign:
                                    if re.search(r"; tier (\w+), ", l))
                     w = (f"{arm.name}:{k}: hip-progdiff's device lines are not one generic and one "
                          f"fixed handle of the header's device")
-                    if [devpart(l) for l in dl] != [dev] * 2: raise Stop(2, w)  # noqa: E701
+                    if [devpart(l) for l in dl] != [dev] * 2: raise Stop(2, w)  # noqa: E701 CAMPAIGN-PROGDIFF-DEVICE
                     if tiers != ["fixed", "generic"]: raise Stop(2, w)          # noqa: E701 CAMPAIGN-PROGDIFF-TIERS
-            if rc == 0 and not fields:
-                raise Stop(2, f"{arm.name}:{k}: exit 0 and no last line of the tool's form")
+            w = f"{arm.name}:{k}: exit 0 and no last line of the tool's form"
+            if rc == 0 and not fields: raise Stop(2, w)                       # noqa: E701 CAMPAIGN-NO-LAST-LINE
             want = (arm.fmt, arm.op, arm.stream, str(arm.size), str(base), str(arm.seed))
-            if fields and tuple(fields[x] for x in ("format", "op", "stream", "cases", "base",
-                                                    "seed")) != want:
-                raise Stop(2, f"{arm.name}:{k}: the tool's line is not this chunk's: {fields}")
+            line = tuple(fields.get(x) for x in ("format", "op", "stream", "cases", "base", "seed"))
+            w = f"{arm.name}:{k}: the tool's line is not this chunk's: {fields}"
+            if fields and line != want: raise Stop(2, w)                      # noqa: E701 CAMPAIGN-CHUNK-LINE
             bad = False
             bad = rc != 0 or not fields or fields["verdict"] != "GREEN" or fields["differ"] != "0" or fields["generic"] != fields["fixed"]  # noqa: E501 CAMPAIGN-RED-STOP
             if bad:
@@ -617,9 +605,7 @@ class Campaign:
             cases, fields, red = self.chunk_d(arm, k, sums, dev, run)
         rec["fields"], rec["cases"] = fields, cases
         rec["out"] = "".join(log)
-        if red is not None:
-            red.update(arm=arm.name, arm_kind=arm.kind, k=k, fields=fields)
-            raise Stop(1, f"RED at {arm.name}:{k}", red=dict(red, rec=rec))
+        if red is not None: raise Stop(1, f"RED at {arm.name}:{k}", red=dict(red, arm=arm.name, arm_kind=arm.kind, k=k, fields=fields, rec=rec))  # noqa: E701,E501 CAMPAIGN-RED-RAISE
         return rec
 
     def corpus_runs(self, label_files, corpus, dev, run, kind):
@@ -633,9 +619,8 @@ class Campaign:
                           self.env(tier=tier, info=tier is not None), gpu=tier is not None)
             if tier is not None:
                 dl = devlines(out)
-                if not dl or any(devpart(l) != dev or f"; tier {tier}, " not in l for l in dl):
-                    raise Stop(2, f"hip-corpus {label}: its device lines are not the header's "
-                                  f"device at tier {tier}: {dl[:1]}")
+                w = f"hip-corpus {label}: its device lines are not the header's device at tier {tier}: {dl[:1]}"
+                if not dl or any(devpart(l) != dev or f"; tier {tier}, " not in l for l in dl): raise Stop(2, w)  # noqa: E701,E501 CAMPAIGN-CORPUS-DEVICE
             pc = re.findall(r"^case (\d+) (.*): (sha256 [0-9a-f]{64}|refused, no output)$", out, re.M)
             got[label] = {"rc": rc, "sha": sha_file(o) if o.exists() else None, "out": o,
                           "cases": pc, "text": out}
@@ -649,10 +634,12 @@ class Campaign:
                                               self.a.tree, arm.fmt, str(arm.seed + k),
                                               str(arm.size), str(corpus)],
                        self.env(), gpu=False, tool=False)
+        unread = False
         try:
             g = json.loads(out.strip().splitlines()[-1])
         except (ValueError, IndexError):
-            raise Stop(2, f"{arm.name}:{k}: the generator printed no result: {out.strip()[-300:]}")
+            unread = True
+        if unread: raise Stop(2, f"{arm.name}:{k}: the generator printed no result: {out.strip()[-300:]}")  # noqa: E701,E501 CAMPAIGN-GEN-RESULT
         hs = [("sw", None, False), ("generic", "generic", False), ("fixed", "fixed", False)]
         if k % 10 == 0: hs += [("generic-res", "generic", True), ("fixed-res", "fixed", True)]  # noqa: E701,E501 CAMPAIGN-RESIDENT
         got = self.corpus_runs(hs, corpus, dev, run, "C")
@@ -662,7 +649,8 @@ class Campaign:
             if re.search(r"programs: \d+ cases, (\d+) lanes", got["sw"]["text"]) else None
         red = None
         sw = got["sw"]
-        diff = [x for x in got if got[x]["sha"] != sw["sha"] or got[x]["rc"] != 0]
+        diff = []       # the next line is marked for the test: with it deleted no handle differs
+        diff = [x for x in got if got[x]["sha"] != sw["sha"] or got[x]["rc"] != 0]  # CAMPAIGN-FUZZ-DIFF
         if diff:
             i = next((j for j, (p, q) in enumerate(zip(sw["cases"], got[diff[0]]["cases"]))
                       if p != q), None)
@@ -707,20 +695,20 @@ class Campaign:
                         str(w), "--format", arm.fmt, "--count", str(arm.size), "--seed",
                         str(arm.seed + k), "--jobs", "2"], self.env(), gpu=False, tool=False)
         m = re.search(rf"edge-{arm.fmt}\.bin sha256 ({HEX}); expect ({HEX})", out)
-        if not m:
-            raise Stop(2, f"{arm.name}:{k}: fma_edge_corpus.py gave no sums line")
+        if not m: raise Stop(2, f"{arm.name}:{k}: fma_edge_corpus.py gave no sums line")  # noqa: E701,E501 CAMPAIGN-EDGE-SUMS
         corpus = w / f"edge-{arm.fmt}.bin"
         got = self.corpus_runs([("fixed", "fixed", False)], corpus, dev, run, "D")["fixed"]
         f = {"cases": arm.size, "input": m.group(1), "expect": m.group(2), "output": got["sha"]}
         red = None
-        if got["rc"] != 0 or got["sha"] != m.group(2):
+        differs = False     # the next line is marked for the test: with it deleted nothing differs
+        differs = got["rc"] != 0 or got["sha"] != m.group(2)                # CAMPAIGN-EDGE-DIFF
+        if differs:
             red = {"kind": "difference", "handles": ["fixed"]}
             self.keep_d(arm, k, corpus, got["out"])
         elif k == 0 and arm.seed == 20261120 and arm.size == 131250 and arm.fmt in sums["edge"]:
             f["record"] = ("the recorded sums" if (m.group(1), m.group(2)) == sums["edge"][arm.fmt]
                            else "NOT the recorded sums")
-            if f["record"] != "the recorded sums":
-                red = {"kind": "record", "want": sums["edge"][arm.fmt]}
+            if f["record"] != "the recorded sums": red = {"kind": "record", "want": sums["edge"][arm.fmt]}  # noqa: E701,E501 CAMPAIGN-EDGE-RECORD
         if red is None:
             for p in sorted(w.iterdir()):
                 p.unlink()
@@ -896,7 +884,7 @@ def cmd_run(a):
     except Exception as e:                  # the harness's own fault: never a red (exit 1)
         import traceback
         traceback.print_exc()
-        code, why = 2, f"the harness failed, not a red: {e!r}"
+        code, why = 2, f"the harness failed, not a red: {e!r}"   # CAMPAIGN-HARNESS-FAULT
     if arms and not done:
         done = c.lenient_chunks()
     if arms:
@@ -939,7 +927,7 @@ def cmd_compare(a):
             continue
         n += 1
         same = all(x[2] == v[0][2] for x in v)
-        bad += not same
+        bad += not same                                           # CAMPAIGN-COMPARE
         print(f"{'same' if same else 'DIFFER'}: {v[0][1]} in {len(v)} runs ({', '.join(x[0] for x in v)})")
     print(f"compare: {n} chunks run more than once, {bad} differing")
     return 1 if bad else 0
@@ -1001,7 +989,9 @@ def main(argv=None):
         return 0
     if a.cmd == "run":
         a.arms, a.formats = a.arms.split(","), a.formats.split(",")
-        if a.until and not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", a.until):
+        bad = False     # the next line is marked for the test: with it deleted any --until passes
+        bad = bool(a.until) and not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", a.until)  # CAMPAIGN-UNTIL
+        if bad:
             print("hip-campaign: --until is 'YYYY-MM-DD HH:MM'")
             return 4
         signal.signal(signal.SIGTERM, signal.default_int_handler)

@@ -36,15 +36,47 @@
 #  24  hip-progdiff's two handles not one generic and one fixed: exit 2
 #  25  a red whose first lane does not differ alone says so in RED.json
 #  26  arm C runs resident on one chunk in ten (chunk 0, not chunk 1)
+#  27  hip-progdiff's device lines not the header's device: exit 2
+#  28  a tool's exit 0 with no last line of its form: exit 2
+#  29  a plan line not of the form (each field), an arm twice, no arm, an
+#      --until not of the form: refused by name (exit 4)
+#  30  a sums file with a line not understood or a row of a kind missing
+#  31  a tool not there, a tree with no commit, a device probe failing, with
+#      no line, not tier generic or not one GPU, hip-fmadiff's probe silent
+#  32  in a chunk: hip-fmadiff on another GPU, a tool's line for another
+#      chunk, hip-corpus's device lines missing or of another device or tier,
+#      either generator with no result: exit 2, never a red
+#  33  a fuzz case every handle refuses, and the referee exiting 1 with its
+#      output as expected: each a red
+#  34  arm D's chunk 0 not the recorded referee files: a red of kind record
+#  35  a line of chunks.jsonl that does not parse: refused by name
+#  36  the harness's own fault: exit 2, never a red
+#  37  compare: a chunk run twice with different sums exits 1
 # With --mutants each check is run again against a copy of the harness with
 # one marked line (# CAMPAIGN-<name>) deleted, and must then FAIL, by name.
-# What it cannot show: the real tools' behaviour on a GPU (the sample and the
-# plant run on both GPUs are that); three lines no fake can tell from their
-# mutants: hip-fmadiff's and hip-progdiff's generic sum against the fixed one
-# (a tool whose two sums differ also counts lanes differing and says RED), the
-# referee's output against its .expect (hip-corpus compares the corpus's own
-# expected values and exits 1 first), and the fsync of each chunk's line (a
-# power loss). Run by hand and recorded; no stage runs it.
+# What it cannot show: the real tools' behaviour on a GPU (the sample, the
+# plant run and the resume on both GPUs are that), and these sites of the
+# harness, each unmarked for its reason:
+#  - each single term of the chunk's red (RED-STOP, the whole line marked):
+#    hip-fmadiff says RED and exits 1 from one count (hip_fmadiff.cpp :374,
+#    :377), hip-progdiff from one sum (hip_progdiff.c :615, :628), and both sum
+#    the first chunk's outputs they compare lane by lane, so the exit, the
+#    word, the count and the two sums move together; an exit 0 with no line
+#    is case 28's; the preflight control's terms (PREFLIGHT-CONTROL) likewise
+#  - the plant's name echoed in the preflight is the tool's own environment's
+#  - a time out within EXIT2 (rc None also fails rc 0 and rc 1), and a
+#    generator's exit 1 there (it leaves no result, case 32's)
+#  - the environment guard behind UNSET (it fires only if that filter is lost)
+#  - the corpus reader's "not a CFTSEQA1 case": reached only after hip-corpus
+#    has run every handle on the corpus, which refuses such a case first
+#  - the referee's output against its .expect (hip-corpus holds every result
+#    and flag to the corpus's expected values and exits 1, hip_corpus.c :38 to
+#    :41, :388 to :390; the line is marked, EDGE-DIFF, and case 33 its exit)
+#  - the fsync of each chunk's line (a power loss alone shows it)
+#  - an interrupt's exit 3 (a Windows process cannot catch SIGTERM; the resume
+#    on both GPUs showed SIGTERM and SIGKILL)
+#  - argparse's own refusals of a missing or unknown argument (exit 2).
+# Run by hand and recorded; no stage runs it.
 #   bash verify/test-hip-campaign.sh [--python PY] [--mutants]
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -78,9 +110,9 @@ def ctl():
     return json.loads(p.read_text()) if p.exists() else {}
 def h(*a):
     return hashlib.sha256(repr(a).encode()).hexdigest()
-def info(tier):
-    return (f"cft hip: hip:0 = {ctl().get('dev', DEV)}; this libcft: HIP_ARCH 120, stage 64 MiB; "
-            f"tier {tier}, fixed kernels 134/59 registers")
+def info(tier, dev=None):
+    return (f"cft hip: hip:0 = {dev or ctl().get('dev', DEV)}; this libcft: HIP_ARCH 120, stage 64 "
+            f"MiB; tier {tier}, fixed kernels 134/59 registers")
 def log(tool, plants, argv):
     env = {k: os.environ[k] for k in NAMES if k in os.environ}
     with open(T / "calls.jsonl", "a") as f:
@@ -110,6 +142,8 @@ def lanes(tool, n, seed, o, plants):
     rc = c.get("exit", {}).get(key, 0)
     if rc in (2, 3):
         print(f"{tool}: a scripted exit {rc}"); sys.exit(rc)
+    if key in c.get("silent", []):
+        sys.exit(0)
     base = int(o["base"])
     differ = 0
     if plant:
@@ -132,11 +166,15 @@ def lanes(tool, n, seed, o, plants):
 def fmadiff(argv, plants):
     n, seed, o = diffopts(argv)
     differ, sin, sout, sfix = lanes("hip-fmadiff", n, seed, o, plants)
+    key = f"{o['format']}-{o['op']}-{o['stream']}-{o['base']}"
+    seed += key in ctl().get("seed_off", [])
+    fx = ctl().get("fxdev_at", {}).get(o["base"], ctl().get("fxdev", FXDEV))
+    fx = ctl().get("fxdev_plants", fx) if plants and os.environ.get("CFT_HIP_PLANT") else fx
     op = "" if o["op"] == "fma" else f" --op {o['op']} (steered)"
-    pl = (f"PLANTS COMPILED IN, CFT_HIP_PLANT={os.environ.get('CFT_HIP_PLANT', 'none')}" if plants
-          else "none compiled in")
+    echo = ctl().get("plant_echo", os.environ.get("CFT_HIP_PLANT", "none"))
+    pl = f"PLANTS COMPILED IN, CFT_HIP_PLANT={echo}" if plants else "none compiled in"
     print(f"diff --format {o['format']}{op} --stream {o['stream']}: {n} cases from lane {o['base']}, "
-          f"seed {seed}, on {ctl().get('fxdev', FXDEV)}: generic and fixed differ on {differ}; first "
+          f"seed {seed}, on {fx}: generic and fixed differ on {differ}; first "
           f"chunk ({min(n, 2097152)} cases) sha256 inputs {sin}, generic {sout}, fixed {sfix}; kernel "
           f"ms: generator 1.0, generic 2.0 (5e+08 a second), fixed 1.0 (1e+09 a second); wall 0.1 s; "
           f"plants {pl}: {'RED' if differ else 'GREEN'}")
@@ -145,7 +183,7 @@ def progdiff(argv, plants):
     n, seed, o = diffopts(argv)
     if os.environ.get("CFT_HIP_INFO") == "1":
         for tier in ctl().get("tiers", ["generic", "fixed"]):
-            print(info(tier))
+            print(info(tier, ctl().get("pdev")))
     differ, sin, sout, sfix = lanes("hip-progdiff", n, seed, o, plants)
     print(f"progdiff --format {o['format']} --op {o['op']} --stream {o['stream']}: {n} cases from "
           f"lane {o['base']}, seed {seed}, on hip:0 (the device: CFT_HIP_INFO's line): generic and "
@@ -156,18 +194,24 @@ def progdiff(argv, plants):
           f"{'RED' if differ else 'GREEN'}")
     sys.exit(1 if differ else 0)
 def hiptest(argv, plants):
-    if os.environ.get("CFT_HIP_INFO") == "1":
-        print(info(os.environ.get("CFT_HIP_TIER", "generic")))
+    pr = ctl().get("probe", {})
+    if os.environ.get("CFT_HIP_INFO") == "1" and not pr.get("noinfo"):
+        print(info(pr.get("tier", os.environ.get("CFT_HIP_TIER", "generic"))))
     print("open: ok")
+    sys.exit(pr.get("rc", 0))
 def corpus(argv, plants):
     art, cp, op = argv[0], Path(argv[1]), Path(argv[2])
     per, res = "--per-case" in argv, "--resident" in argv
     tier = os.environ.get("CFT_HIP_TIER")
     label = "sw" if art == "sw" else f"{tier}{'-res' if res else ''}"
-    if art != "sw" and os.environ.get("CFT_HIP_INFO") == "1":
-        print(info(tier or "generic"))
+    ci = ctl().get("cinfo")
+    if art != "sw" and os.environ.get("CFT_HIP_INFO") == "1" and ci != "none":
+        print(info("generic" if ci == "tier" and tier == "fixed" else tier or "generic",
+                   "AMD Radeon RX 7600 (gfx1102, 16 multiprocessors, bus 0000:03:00.0, 8176 MiB)"
+                   if ci == "dev" else None))
     raw, c = cp.read_bytes(), ctl().get("corrupt", {})
     bad = c.get("case") if c.get("label") == label else None
+    ref = ctl().get("refuse_all")
     if raw[:8] == b"CFTSEQA1":
         p, out, i = 0, b"", 0
         while p < len(raw):
@@ -178,12 +222,18 @@ def corpus(argv, plants):
             word = hashlib.sha256(raw[p:q]).digest()[:4]
             one = struct.pack("<10I", 1, 0, 0, 0, 0, 0, 0, 0, 0, i == bad) + word * n \
                 + (bytes(n) if pres & 8 else b"") + bytes(n * nso * esz)
-            if per:
+            if i == ref:
+                one = b""
+                if per:
+                    print(f"case {i} {raw[p + 48:p + 48 + nl].decode()}: refused, no output")
+            elif per:
                 print(f"case {i} {raw[p + 48:p + 48 + nl].decode()}: sha256 "
                       f"{hashlib.sha256(one).hexdigest()}")
             out += one; p = q; i += 1
         op.write_bytes(out)
-        print(f"programs: {i} cases, {i} lanes, 0 refused by libcft, 0.0 s")
+        print(f"programs: {i} cases, {i} lanes, {int(ref is not None)} refused by libcft, 0.0 s")
+        if ref is not None:
+            sys.exit(1)
     else:
         fmt, esz, n = struct.unpack_from("<IIQ", raw, 8)
         tail = bytearray(raw[24 + 3 * n * esz + n:])
@@ -195,7 +245,7 @@ def corpus(argv, plants):
               f"{1 if bad is not None else 0} results and 0 flags differ")
     print(f"{cp} on {art}{' --resident' if res else ''}: sha256 "
           f"{hashlib.sha256(op.read_bytes()).hexdigest()}")
-    sys.exit(1 if bad is not None and raw[:8] != b"CFTSEQA1" else 0)
+    sys.exit(1 if (bad is not None or ctl().get("edge_rc")) and raw[:8] != b"CFTSEQA1" else 0)
 def main(tool, plants):
     argv = sys.argv[1:]
     log(tool, plants, argv)
@@ -223,9 +273,13 @@ if os.path.basename(sys.argv[1]) not in bad:
 EOF
 chmod +x "$T/bin/git" "$T/bin/ldd"
 cat > "$T/tree/docs/studies/gpu-a/gen_programs.py" <<'EOF'
-import struct
+import json, os, struct, sys
+from pathlib import Path
 FORMATS = {"fp256": "fp256", "fp128": "fp128"}
 def fuzz_cases(fmt, seed, trials):
+    c = Path(__file__).resolve().parents[4] / "control.json"
+    if c.exists() and json.loads(c.read_text()).get("gen_silent"):
+        sys.stdout = open(os.devnull, "w")      # the harness's fuzzgen then prints nothing
     out, esz = [], 32 if fmt == "fp256" else 16
     for t in range(trials):
         n, name = 1 + (seed * 7 + t) % 5, f"{fmt} fuzz {t}".encode()
@@ -235,7 +289,7 @@ def fuzz_cases(fmt, seed, trials):
     return out, 0, {}
 EOF
 cat > "$T/tree/host/tests/fma_edge_corpus.py" <<'EOF'
-import argparse, hashlib, struct
+import argparse, hashlib, json, struct
 from pathlib import Path
 ap = argparse.ArgumentParser()
 ap.add_argument("out"); ap.add_argument("--format"); ap.add_argument("--count", type=int)
@@ -249,8 +303,10 @@ data = b"CFTGPUA1" + struct.pack("<IIQ", 3 if esz == 32 else 2, esz, n) + body[:
 Path(a.out).mkdir(parents=True, exist_ok=True)
 (Path(a.out) / f"edge-{a.format}.bin").write_bytes(data)
 (Path(a.out) / f"edge-{a.format}.expect").write_text(hashlib.sha256(tail).hexdigest() + "\n")
-print(f"fma_edge_corpus: {n} cases (seed {a.seed}) in 0.0 s wall; edge-{a.format}.bin sha256 "
-      f"{hashlib.sha256(data).hexdigest()}; expect {hashlib.sha256(tail).hexdigest()}")
+c = Path(__file__).resolve().parents[3] / "control.json"
+if not (c.exists() and json.loads(c.read_text()).get("edge_silent")):
+    print(f"fma_edge_corpus: {n} cases (seed {a.seed}) in 0.0 s wall; edge-{a.format}.bin sha256 "
+          f"{hashlib.sha256(data).hexdigest()}; expect {hashlib.sha256(tail).hexdigest()}")
 EOF
 echo 4b3e41c115f0b7a4ef3f478622f732a3852030af > "$T/commit.txt"
 # the test's sums: the real file, its fuzz and edge rows the fakes' own
@@ -515,9 +571,9 @@ for l in open(sys.argv[1]):
     if any(k not in ok or v not in ok[k] for k, v in e.items()) or set(ok) - {'CFT_HIP_TIER', 'CFT_HIP_PLANT'} - set(e): bad.append((r['tool'], a[:2], e))
 print(f'{n} calls, {len(bad)} with another environment', bad[:2]); sys.exit(1 if bad or not n else 0)" "$T/calls.jsonl" > "$T/env.txt" || fail "a tool saw: $(cut -c1-300 "$T/env.txt")"
 }
-c12() {  # a preflight plant not at its count, then one green: the start refused
+c12() {  # a preflight plant not at its count, one green, one echoing another plant, one on another GPU: refused
   local x
-  for x in '{"plant_counts": {"fixed128-flag": 5}}' '{"plant_counts": {"fixed-steer": 0}}'; do
+  for x in '{"plant_counts": {"fixed128-flag": 5}}' '{"plant_counts": {"fixed-steer": 0}}'            '{"plant_echo": "fixed-other"}' '{"fxdev_plants": "NVIDIA GeForce RTX 4070 (sm_89, bus 0000:01:00.0)"}'; do
     reset s12; ctl "$x"
     camp s12 plan1.txt; local rc=$?
     [ $rc = 4 ] || { fail "$x: the start exited $rc"; return; }
@@ -636,8 +692,140 @@ c26() {  # arm C runs resident on chunk 0, one chunk in ten, and not on chunk 1
   local n; n=$("$PY" -B -c "import json,sys; print(sum(1 for l in open(sys.argv[1]) if (r := json.loads(l))['tool'] == 'hip-corpus' and '--resident' in r['argv']))" "$T/calls.jsonl" | tr -d '\r')
   [ "$n" = 2 ] || fail "$n resident hip-corpus calls, not 2 (chunk 0's generic and fixed)"
 }
+c27() {  # hip-progdiff's two device lines not the header's device: exit 2, not a red
+  reset s27; ctl '{"pdev": "AMD Radeon RX 7600 (gfx1102, 16 multiprocessors, bus 0000:03:00.0, 8176 MiB), HIP platform amd, runtime 71626385, driver 71626385; of 1 visible, HIP_VISIBLE_DEVICES=0"}'
+  camp s27 plan1.txt; local rc=$?
+  [ $rc = 2 ] || { fail "hip-progdiff on another device: exit $rc"; return; }
+  has "one generic and one fixed handle of the header" || return
+  [ ! -e "$T/s27/RED.json" ] || fail "it wrote RED.json"
+}
+c28() {  # a tool's exit 0 with no last line of its form: exit 2, neither green nor a red
+  reset s28; ctl '{"silent": ["fp256-fma-study-1073741824"]}'
+  camp s28 plan1.txt; local rc=$?
+  [ $rc = 2 ] || { fail "exit 0 and no last line: exit $rc"; return; }
+  has "exit 0 and no last line" || return
+  [ ! -e "$T/s28/RED.json" ] || fail "it wrote RED.json"
+}
+c29() {  # a plan line not of the form, an arm twice, no arm, an --until not of the form: refused by name (exit 4)
+  local x want rc i=0
+  while IFS='|' read -r x want; do
+    i=$((i + 1)); reset s29
+    printf '%s\n' "$x" > "$T/plan9.txt"
+    camp s29 plan9.txt < /dev/null; rc=$?
+    [ $rc = 4 ] || { fail "plan $i ($x): exit $rc"; return; }
+    has "$want" || return
+  done <<'EOF'
+A-x A fp256 fma study 20261110 1073741824 3|nine fields wanted
+A-x E fp256 fma study 20261110 1073741824 3 22|a kind of A, B, C or D
+A-x AB fp256 fma study 20261110 1073741824 3 22|a kind of A, B, C or D
+A-x A fp64 fma study 20261110 1073741824 3 22|a kind of A, B, C or D
+A-x A fp256 div study 20261110 1073741824 3 22|an op (fma, add, sub, mul)
+A-x A fp256 fma wide 20261110 1073741824 3 22|an op (fma, add, sub, mul)
+C-x C fp256 fma - 17 300 2 60|arms C and D take
+A-x A fp256 fma study s1 1073741824 3 22|a seed and a size above zero
+A-x A fp256 fma study 20261110 0 3 22|a seed and a size above zero
+A-x A fp256 fma study 20261110 1073741824 1,x 22|chunks as a count or a list
+A-x A fp256 fma study 20261110 1073741824 3 fast|chunks as a count or a list
+D-x D fp128 - - 20261120 131251 2 15|a multiple of 5 cases
+# a comment alone|the plan names no arm
+EOF
+  reset s29; { cat "$T/plan4.txt"; cat "$T/plan4.txt"; } > "$T/plan9.txt"
+  camp s29 plan9.txt; rc=$?
+  [ $rc = 4 ] || { fail "an arm twice: exit $rc"; return; }
+  has "an arm named twice" || return
+  reset s29; camp s29 plan4.txt --until "soon"; rc=$?
+  [ $rc = 4 ] || { fail "--until soon: exit $rc"; return; }
+  has "--until is"
+}
+c30() {  # a sums file with a line not understood, or a row of each kind missing: refused by name (exit 4)
+  local x rc
+  for x in garbage fmadiff progdiff plant; do
+    reset s30
+    if [ $x = garbage ]; then { cat "$T/sums.txt"; echo "nonsense row"; } > "$T/sums-x.txt"
+    else awk -v k="$x" '$1 == k && !d { d = 1; next } { print }' "$T/sums.txt" > "$T/sums-x.txt"; fi
+    camp s30 plan4.txt --sums "$TW/sums-x.txt"; rc=$?
+    [ $rc = 4 ] || { fail "a sums file with $x: exit $rc"; return; }
+    if [ $x = garbage ]; then has "a line not understood" || return; else has "rows wanted" || return; fi
+  done
+}
+c31() {  # the start's identity: a tool not there, a tree with no commit, a probe that fails, prints
+         # no line, is not tier generic or not one GPU, hip-fmadiff's probe silent: refused (exit 4)
+  local x rc
+  reset s31; mv "$T/tools/hip-progdiff" "$T/hp.away"
+  camp s31 plan1.txt; rc=$?; mv "$T/hp.away" "$T/tools/hip-progdiff"
+  [ $rc = 4 ] || { fail "a tool not there: exit $rc"; return; }
+  has "is not there" || return
+  reset s31; echo "fatal: not a git repository" > "$T/commit.txt"
+  camp s31 plan4.txt; rc=$?; echo 4b3e41c115f0b7a4ef3f478622f732a3852030af > "$T/commit.txt"
+  [ $rc = 4 ] || { fail "a tree with no commit: exit $rc"; return; }
+  has "gives no commit" || return
+  for x in '{"probe": {"rc": 1}}|exited 1 with no' '{"probe": {"noinfo": true}}|exited 0 with no' \
+           '{"probe": {"tier": "fixed"}}|does not say tier generic' \
+           '{"dev": "NVIDIA GeForce RTX 5060 Ti (sm_120, 36 multiprocessors, bus 0000:05:00.0, 16283 MiB), HIP platform nvidia, runtime 12090, driver 13040; of 2 visible, CUDA_VISIBLE_DEVICES=1"}|does not say tier generic' \
+           '{"silent": ["fp256-fma-study-0"]}|does not name the probe'; do
+    reset s31; ctl "${x%%|*}"
+    camp s31 plan4.txt; rc=$?
+    [ $rc = 4 ] || { fail "${x%%|*}: exit $rc"; return; }
+    has "${x#*|}" || return
+  done
+}
+c32() {  # inside a chunk - hip-fmadiff on another GPU, a tool's line for another chunk, hip-corpus's
+         # device lines missing, of another device or tier, either generator with no result: exit 2, no red
+  local x rc
+  for x in '{"fxdev_at": {"1073741824": "NVIDIA GeForce RTX 4070 (sm_89, bus 0000:01:00.0)"}}|hip-fmadiff ran on' \
+           '{"seed_off": ["fp256-fma-study-1073741824"]}|line is not this chunk' \
+           '{"cinfo": "none"}|device lines are not the header' '{"cinfo": "dev"}|device lines are not the header' \
+           '{"cinfo": "tier"}|device lines are not the header' '{"gen_silent": true}|the generator printed no result' \
+           '{"edge_silent": true}|gave no sums line'; do
+    reset s32; ctl "${x%%|*}"
+    camp s32 plan1.txt; rc=$?
+    [ $rc = 2 ] || { fail "${x%%|*}: exit $rc"; return; }
+    has "${x#*|}" || return
+    [ ! -e "$T/s32/RED.json" ] || { fail "${x%%|*}: it wrote RED.json"; return; }
+  done
+}
+c33() {  # a fuzz case every handle refuses (outputs alike, every exit 1): a red, not a green chunk
+  reset s33; ctl '{"refuse_all": 3}'
+  camp s33 plan1.txt; local rc=$?
+  [ $rc = 1 ] || { fail "a case refused by every handle: exit $rc"; return; }
+  grep -q '"handles": \[' "$T/s33/RED.json" 2>/dev/null || { fail "RED.json names no handle"; return; }
+  reset s33; ctl '{"edge_rc": 1}'     # and the referee's run exiting 1 with its output as expected
+  camp s33 plan1.txt; rc=$?
+  [ $rc = 1 ] || { fail "the referee exiting 1 with the expected output: exit $rc"; return; }
+  grep -q '"handles": \[' "$T/s33/RED.json" 2>/dev/null || fail "RED.json names no handle (arm D)"
+}
+c34() {  # arm D's chunk 0 not the referee's recorded files: a red of kind record
+  reset s34; sumsx sums-d.txt "edge fp128" || { fail "no row to move"; return; }
+  printf 'D-fp128 D fp128 - - 20261120 131250 1 15\n' > "$T/plan10.txt"
+  camp s34 plan10.txt --sums "$TW/sums-d.txt"; local rc=$?
+  [ $rc = 1 ] || { fail "arm D's chunk 0 against another record: exit $rc"; return; }
+  grep -q '"kind": "record"' "$T/s34/RED.json" 2>/dev/null || fail "RED.json is not of kind record"
+}
+c35() {  # a line of chunks.jsonl that does not parse, not the last (so not torn): refused by name
+  reset s35; camp s35 plan1.txt || { fail "the first run exited $?"; return; }
+  { head -n 1 "$T/s35/chunks.jsonl"; echo "not json"; tail -n +2 "$T/s35/chunks.jsonl"; } > "$T/c35.tmp"
+  mv "$T/c35.tmp" "$T/s35/chunks.jsonl"
+  camp s35 plan1.txt; local rc=$?
+  [ $rc = 4 ] || { fail "a line that does not parse: exit $rc"; return; }
+  has "does not parse"
+}
+c36() {  # the harness's own fault (an interpreter for the generator that is not there): exit 2, never a red
+  reset s36; camp s36 plan1.txt --python "$TW/no-such-python"; local rc=$?
+  [ $rc = 2 ] || { fail "the harness's own fault: exit $rc"; return; }
+  has "the harness failed, not a red" || return
+  [ ! -e "$T/s36/RED.json" ] || fail "it wrote RED.json"
+}
+c37() {  # compare: one chunk run twice with different sums exits 1, naming it
+  rm -rf "$T/s37a" "$T/s37b"; mkdir -p "$T/s37a" "$T/s37b"
+  printf '%s\n' '{"id": "A-x:0", "k": 0, "kind": "A", "fields": {"format": "fp256", "op": "fma", "stream": "study", "seed": "1", "base": "0", "cases": "8", "in": "aa", "generic": "bb", "fixed": "bb", "differ": "0"}}' > "$T/s37a/chunks.jsonl"
+  sed 's/"generic": "bb", "fixed": "bb"/"generic": "cc", "fixed": "cc"/' "$T/s37a/chunks.jsonl" > "$T/s37b/chunks.jsonl"
+  "$PY" -B "$SCRIPT" compare "$TW/s37a" "$TW/s37b" > "$T/run.txt" 2>&1; local rc=$?
+  [ $rc = 1 ] || { fail "a chunk run twice with different sums: compare exit $rc"; return; }
+  has "DIFFER: A-x:0"
+}
 
 CASES="c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17 c18 c19 c20 c21 c22 c23 c24 c25 c26"
+CASES="$CASES c27 c28 c29 c30 c31 c32 c33 c34 c35 c36 c37"
 nf=0; nc=0
 for c in $CASES; do
   nc=$((nc + 1)); why=""
@@ -649,7 +837,13 @@ if [ $MUT = 1 ]; then
            DUP-REFUSE:c7 FOREIGN-REFUSE:c7 EXIT2:c8 RED-STOP:c3 RED-CASE:c3 RED-BLOCKS:c3 \
            RESUME-SKIP:c2 WINDOW:c10 PREFLIGHT-CONTROL:c16 RECORD:c17 RECORD-FUZZ:c18 \
            WINDOW-P95:c19 PLAN-HOLD:c20 PLANT-HOLD:c21 INFO-HOLD:c22 FX-DEVICE:c23 \
-           PROGDIFF-TIERS:c24 LANE-ALONE:c25 RESIDENT:c26; do
+           PROGDIFF-TIERS:c24 LANE-ALONE:c25 RESIDENT:c26 PROGDIFF-DEVICE:c27 NO-LAST-LINE:c28 \
+           PLAN-FIELDS:c29 PLAN-KIND:c29 PLAN-OPS:c29 PLAN-DASH:c29 PLAN-SEED:c29 PLAN-CHUNKS:c29 \
+           PLAN-FIVE:c29 PLAN-TWICE:c29 PLAN-REFUSE:c29 PLAN-EMPTY:c29 UNTIL:c29 SUMS-LINE:c30 \
+           SUMS-ROWS:c30 TOOL-THERE:c31 TREE-COMMIT:c31 PROBE:c31 PROBE-TIER:c31 FX-PROBE:c31 \
+           FX-CHUNK-DEVICE:c32 CHUNK-LINE:c32 CORPUS-DEVICE:c32 GEN-RESULT:c32 EDGE-SUMS:c32 \
+           FUZZ-DIFF:c14 EDGE-DIFF:c14 EDGE-RECORD:c34 PARSE-REFUSE:c35 HARNESS-FAULT:c36 \
+           COMPARE:c37 RED-RAISE:c3 HOLD-REFUSE:c5 PREFLIGHT-REFUSE:c12; do
     m=${e%%:*}; c=${e#*:}; nc=$((nc + 1))
     grep -q "# .*CAMPAIGN-$m\$" "$ROOT/verify/hip_campaign.py" || { echo "FAIL  mutant $m: no marked line in the harness"; nf=$((nf + 1)); continue; }
     grep -v "# .*CAMPAIGN-$m\$" "$ROOT/verify/hip_campaign.py" > "$T/mutant.py"
