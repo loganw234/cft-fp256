@@ -859,12 +859,19 @@ def cmd_run(a):
             if until and time.time() + (p95(walls) if walls else arm.est) > until: raise Stop(3, w)  # noqa: E701,E501 CAMPAIGN-WINDOW
             if n and n % 100 == 0:
                 c.note({"conduct": c.conduct(), "after": n})
+            t0 = time.monotonic()
             rec = c.run_chunk(arm, k, sums, idn["device"])
             n += 1
             outp = st / "out" / f"{cid.replace(':', '-')}.txt"
             outp.write_bytes(rec.pop("out").encode("utf-8"))
-            rec.update(id=cid, arm=arm.name, k=k, kind=arm.kind, time=now_text(),
-                       wall=round(sum(rec["parts"].values()), 3), out_sha256=sha_file(outp))
+            try:
+                load = Path("/proc/loadavg").read_text().split()[0]
+            except OSError:
+                load = None
+            # wall: the chunk's processes; elapsed: the chunk whole, its sums and checks too
+            rec.update(id=cid, arm=arm.name, k=k, kind=arm.kind, time=now_text(), load=load,
+                       wall=round(sum(rec["parts"].values()), 3), out_sha256=sha_file(outp),
+                       elapsed=round(time.monotonic() - t0, 3))
             with open(st / "chunks.jsonl", "a", encoding="utf-8", newline="\n") as f:
                 f.write(json.dumps(rec, sort_keys=True) + "\n")
                 f.flush()
