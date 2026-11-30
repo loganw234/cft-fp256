@@ -6,7 +6,7 @@ docs/CERTIFICATES.md, "Golden certificates", is its manual.
 
     python certificates/corpus.py check --tool host/cft-segrun[.exe]
                                         [--seed HEX] [--keep DIR]
-                                        [--device ARTIFACT]
+                                        [--device ARTIFACT [--tier T]]
     python certificates/corpus.py make  --tool host/cft-segrun[.exe]
                                         [--rewrite-all]
     python certificates/corpus.py make  --keep-version-1
@@ -104,6 +104,11 @@ refused by the loader by name, the bit it names clear in the device's own
 seq_features (device_refused). Version 2's remake keeps the variables that
 choose and name the GPU (DEVICE_SELECTION). Section 5c prints the tool's
 device lines and the count line verify/run.sh's `hip` stage reads.
+`--tier generic|fixed` beside --device hip:N (round 3's G3D-2) opens every
+remake's handle at that tier, CFT_HIP_TIER on the tool's line in both
+versions' legs (an inherited one dropped), and holds every device line in
+5c to it; the certificates are held as above, version 2's `env` lines being
+measured lines. Without --tier a remake runs the default tier.
 
 `make` writes the corpus again from the recipes below: every image, bank,
 state and certificate, and the manifest. A version-1 certificate is the
@@ -1434,6 +1439,10 @@ TOOL = None
 def run_tool(args):
     e = dict(os.environ)
     e.pop("CFT_SEGRUN_PLANT", None)
+    if DEVICE is not None:
+        e.pop("CFT_HIP_TIER", None)
+        if TIER:
+            e["CFT_HIP_TIER"] = TIER
     try:
         r = subprocess.run([str(TOOL)] + [str(a) for a in args],
                            capture_output=True, text=True, env=e,
@@ -1755,6 +1764,11 @@ DEVICE_IDENTITY = ("backend", "device-xclbin", "device-version",
 # another device than the run's. Their `env` lines are measured lines.
 DEVICE_SELECTION = ("CFT_HIP_INFO", "CUDA_VISIBLE_DEVICES",
                     "HIP_VISIBLE_DEVICES")
+# --tier (round 3's G3D-2): the tier every remake's handle opens at under
+# --device, CFT_HIP_TIER set on the tool's line in both legs (one inherited
+# is dropped there), and every device line the tool prints (CFT_HIP_INFO=1)
+# held to it in 5c; a remake without --tier runs the default tier.
+TIER = None
 DEVICE_CAPS = []        # the device's (max_scratch, seq_features), read once
 DEV_REMADE = []         # remade on the device and held
 DEV_REFUSED = []        # refused as expected: (case, why)
@@ -2989,6 +3003,8 @@ def hold_case2_tool(case, data, work):
     for n in cert2.ENVIRONMENT_NAMES:
         if DEVICE is None or n not in DEVICE_SELECTION:
             e.pop(n, None)
+    if TIER:
+        e["CFT_HIP_TIER"] = TIER
     try:
         r = subprocess.run([str(TOOL)] + [str(x) for x in args],
                            capture_output=True, text=True, env=e,
@@ -3236,6 +3252,12 @@ def check(seed, keep):
                        f"{len(DEV_LINES)} distinct line(s), each below")
         for ln in sorted(DEV_LINES):
             print(ln, flush=True)
+        if TIER:
+            odd = [ln for ln in DEV_LINES if f"; tier {TIER}, " not in ln]
+            check_that(bool(DEV_LINES) and not odd, f"every device line the tool "
+                       f"printed says tier {TIER} ({sum(DEV_LINES.values())} runs)",
+                       f"{len(odd)} of {len(DEV_LINES)} distinct line(s) say another "
+                       f"tier, or none was printed: {odd[:1]}")
         dropped = sorted(DEV_DROPPED)
         print(f"corpus check --device {DEVICE}: {len(DEV_REMADE)} cases remade "
               f"by cft-segrun on the device and held to the committed bytes "
@@ -3275,7 +3297,7 @@ def finish(t_all):
 
 
 def main():
-    global TOOL, DEVICE
+    global TOOL, DEVICE, TIER
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("what", choices=("check", "make"))
     ap.add_argument("--tool", help="the cft-segrun binary (check: without "
@@ -3302,6 +3324,11 @@ def main():
                     "that name the implementation; a case at a depth the "
                     "device does not run at must be refused by name "
                     "(device_refused)")
+    ap.add_argument("--tier", choices=("generic", "fixed"),
+                    help="check, beside --device hip:N: every remake's "
+                    "handle opens at this tier (CFT_HIP_TIER on the tool's "
+                    "line), and every device line the tool prints is held "
+                    "to it (CFT_HIP_INFO=1)")
     args = ap.parse_args()
     if args.tool:
         TOOL = Path(args.tool).resolve()
@@ -3312,6 +3339,11 @@ def main():
             sys.exit("corpus: --device is check's, beside --tool: it chooses "
                      "where cft-segrun makes the cases it remakes")
         DEVICE = args.device
+    if args.tier is not None:
+        if DEVICE is None:
+            sys.exit("corpus: --tier is check's, beside --device hip:N: the "
+                     "tier its remakes open at")
+        TIER = args.tier
     if args.what == "make":
         if TOOL is None and not args.keep_version_1:
             sys.exit("corpus make: --tool is required (or --keep-version-1)")

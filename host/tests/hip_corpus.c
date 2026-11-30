@@ -7,6 +7,7 @@
  *     hip-corpus ARTIFACT CORPUS OUT        ARTIFACT: sw, or hip:N
  *     hip-corpus ARTIFACT CORPUS OUT --sample K:SEED   (below, before main)
  *     hip-corpus ARTIFACT CORPUS OUT --resident        (below, before main)
+ *     hip-corpus ARTIFACT CORPUS OUT --per-case        (below, before main)
  *
  * It reads the two corpus layouts and runs them; it computes nothing
  * itself. What it writes is GPU-A's output layout, so the sha256 of OUT
@@ -152,6 +153,27 @@ static void rsync(const void *p, int to)
                 cft_strerror(st), cft_last_error());
         exit(2);
     }
+}
+
+/* --per-case (round 3's G3D-2, for the overnight campaign's fuzz arm): one
+ * line a case, "case <index> <name>: sha256 <hex>", the sha256 of the bytes
+ * that case wrote to OUT (a program case's info words, status, deposits,
+ * counts, lane bytes and scratch-out; an elementwise case's d and flag
+ * byte), so that two runs that differ are told apart case by case and not
+ * by comparing files. It reads the bytes already written: OUT and its
+ * sha256 are the same with the option and without it. A refused program
+ * case writes nothing and says so; --sample has no output and refuses it. */
+static int per_case;
+
+static void case_line(long i, const char *name, const uint8_t *p, size_t n)
+{
+    uint8_t dg[32];
+    int k;
+    cft_sha256(p, n, dg);
+    printf("case %ld %s: sha256 ", i, name);
+    for (k = 0; k < 32; k++)
+        printf("%02x", dg[k]);
+    printf("\n");
 }
 
 static void rfree_all(void)
@@ -352,6 +374,12 @@ static int run_elem(cft_device *dev, const uint8_t *raw, size_t len, FILE *out,
     } else {
         fwrite(d, 1, n * esz + n, out);
         cft_sha256(d, n * esz + n, digest);
+        for (i = 0; per_case && i < n; i++) {     /* case i's d, then its flag byte */
+            uint8_t one[33];
+            memcpy(one, d + i * esz, esz);
+            one[esz] = fl[i];
+            case_line((long)i, RND[rnd[i] % 5], one, esz + 1);
+        }
         printf("elementwise %s: %lu cases; pass 1 (a case a call) %.1f s, pass 2 (five "
                "calls) %.1f s and %s; against the corpus's expected values %lu results "
                "and %lu flags differ\n", cft_format_name((cft_format)fmt), (unsigned long)n,
@@ -480,12 +508,14 @@ static int run_progs(cft_device *dev, const uint8_t *raw, size_t len, FILE *out,
         uint8_t *dep, *lf = NULL, *so = NULL;
         uint32_t *counts, flags = 0, status = 0;
         cft_status st;
-        size_t j;
+        size_t j, start = o.len;
 
         p = next_case(p, end, &k);
         ncase++;
         if (cft_program_load(dev, k.image, k.image_bytes, &prog) != CFT_OK) {
             printf("refused by libcft: %s: %s\n", k.name, cft_last_error());
+            if (per_case)
+                printf("case %ld %s: refused, no output\n", ncase - 1, k.name);
             refused++;
             continue;
         }
@@ -565,6 +595,8 @@ static int run_progs(cft_device *dev, const uint8_t *raw, size_t len, FILE *out,
             wbytes(&o, lf, k.n);
         if (so)
             wbytes(&o, so, (size_t)k.n * k.nso * k.esz);
+        if (per_case)
+            case_line(ncase - 1, k.name, o.p + start, o.len - start);
         nlanes += k.n;
         if (resident) {
             rfree_all();
@@ -606,14 +638,21 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--resident") && !resident) {
             resident = 1;
+        } else if (!strcmp(argv[i], "--per-case") && !per_case) {
+            per_case = 1;
         } else {
             argc = 0;               /* the usage line below */
             break;
         }
     }
     if (argc < 4) {
-        fprintf(stderr, "usage: %s sw|hip:N CORPUS OUT [--sample K:SEED] [--resident]\n",
-                argv[0]);
+        fprintf(stderr, "usage: %s sw|hip:N CORPUS OUT [--sample K:SEED] [--resident] "
+                "[--per-case]\n", argv[0]);
+        return 2;
+    }
+    if (per_case && sample_k) {
+        fprintf(stderr, "hip-corpus: --per-case sums the cases' output, and --sample writes "
+                "none: refused\n");
         return 2;
     }
     printf("libcft build %s\n", cft_build_id());

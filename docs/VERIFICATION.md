@@ -363,6 +363,23 @@ authority:
     its tier, and the stage's last lines print its seconds against its
     ceiling on that device (a NOTE when over, never a FAIL).
 
+The overnight campaign of the fixed tier (round 3's G3D-2) is not a stage:
+it is the lead's run, on one GPU at a time, by `verify/hip_campaign.py`. A plan
+of arms - hip-fmadiff's lanes, hip-progdiff's program lanes, the fuzz
+programs on sw and under both tiers, the golden referee under the fixed
+tier - is cut into chunks in a fixed interleave and run one chunk at a
+time, resumable across windows; a start that would cross a build (a tool,
+the commit, the device line) is refused by name, a preflight holds the
+lane plants to the stage's own counts first, and the first difference
+stops the run with its case kept and refuses every later start until the
+lead moves `RED.json` aside. Its chunk 0s are held to `HIP_TIER_SUMS`
+(`verify/hip_campaign_sums.txt`, a copy). `verify/test-hip-campaign.sh`
+is its test with fake tools and no GPU, `--mutants` running each check
+again against a copy of the harness with one marked line deleted; it is
+run by hand and recorded, as `verify/test-hip-stage.sh` is, and no stage
+runs it, so no stage count moves. The sample's rates and the nights each
+GPU needs are in docs/VALIDATION.md's G3D-2 entry.
+
 The `estimates` stage (gate budget) and the `estimates-full` stage (the
 full census only) hold a study's numbers rather than a layer. They re-make
 docs/studies/ACC-A-estimates.md, two of its cases and then the whole of
