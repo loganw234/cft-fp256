@@ -30621,7 +30621,15 @@ Base d38904af (main as pushed 2026-11-26). The parcel builds compound at fp32 in
   - **Parcel M3CR adds compound's seven rows and rewrites those checks and lines. Its merge goes in the same push,** as M3NR's did with M3F2's.
 - **The 12,000-lane runs at the port** (`pow-pools --fn compound --formats fp32 --seq` and `pow-bound --fn compound --formats fp32`) were not taken. The model's runs of fixB at M3XN2 stand for the instructions, which equal the model's by dag digest in all 80 configurations.
 
-**Before the push:** Not yet. Parcel M3CR's merge, then, at the push's tip, the box gate and the hip stage on both GPUs.
+**Before the push:** done, at the push's code cd78a548 (M3F3's merge, the lead's entry, M3CR's merge and its entry, and night 31's page data). The push's tip adds this completion alone, docs, checked on this desktop.
+- **The box gate** (box_gate_m3f3.sh on amd-arc-box, 2026-11-30 07:55:26 to 10:54:44; two clones of one bundle, the SHA and the content asserted apart in each, status empty in both after):
+  - the 45 stages of `--budget gate` but golden and cardstress: PASS in 9,796 s, 36 ok and 9 skipped by name (buildargs and the six lang stages without their toolchains, the eight M3F2's gate skipped; hip and hip-tier, no GPU on the box);
+  - the mpfr stage among them ok, built against the pinned MPFR 4.2.2, its routine-sweep test 873 checks, 0 failed, with 2 inner skips (refuse's n that fits int64 and not the host's long, a 64-bit long there; rule without --baseline-tree). **M3F3 alone failed this stage (2026-11-27); with M3CR's merge it passes;**
+  - golden alone in the other clone: PASS, 8,525 passed and 4 skipped in 8,286 s;
+  - cardstress: PASS in 820 s, with the dry suite's 4 inner skips; every card-stress plant's anchor applied (511 checks, 0 failed).
+- **The hip and hip-tier stages** at 1111d75f on both GPUs (2026-11-27, the lead's): PASS, nothing skipped, the counts G2D's and VG3D-1's; the RTX 5060 Ti's times past both ceilings in a run that was not quiet (a NOTE by each stage's rule). They stand for the push's code: neither stage reads M3CR's 13 files or site/nightly.json (the lead's git grep at 1111d75f).
+- **On this desktop** at cd78a548: `verify/run.sh --only docs,generated` PASS, with the generated stage's known Windows skip; the path scan over origin/main..cd78a548, 0 hits.
+- **The records:** the M3 round's box/gate-m3f3/ (51 files; the box's sums of 49, all OK on this desktop).
 
 ## 2026-11-27 - parcel M3CR: compound's seven rows in ROUTINE_N_DIGESTS, and every hw/ line, test, plant and anchor that said compound is not built at fp32 (Sonnet 5.5)
 
@@ -30705,4 +30713,7 @@ Base `1111d75f` (parcel M3F3's merge and the lead's entry). Branch m3cr. After i
 - MPFR 4.2's legs (the oracle and marks of powr, rootn and compound) ran in neither the parcel's runs nor the verifier's: WSL's MPFR 4.1.0 skips them by name. The box gate runs them.
 - The parcel kept no ledger file, against its brief. Its record is its VALIDATION entry, its report and this entry.
 
-**Before the push:** Not yet. Still to come: the box gate at the push's tip, with M3CR's routine-sweep command on the n-keyed names at MPFR 4.2.2.
+**Before the push:** done; M3F3's merge entry gives the whole gate (2026-11-30, at cd78a548).
+- **M3CR's command on the box,** in the gate's clone after cardstress, at the pinned MPFR 4.2.2: `python3 -B hw/test_routine_sweep.py --only build,images,oracle,agree,whole,refuse --names pown,rootn,compound`: 725 checks, 0 failed, 7 skipped by name (agree and whole for each of the three n-keyed names, as M3NR named them; refuse's n that fits int64 and not the host's long, a 64-bit long there), 119 s.
+- **MPFR 4.2's legs** (the oracle and marks of powr, rootn and compound), which neither the parcel nor its verifier could run (WSL's MPFR 4.1.0 skips them by name): in the gate's mpfr stage, "0 of the five pow-family names' legs not run", its test 873 checks, 0 failed.
+- **Compound's 7 slices** go to the card from night 1130.
