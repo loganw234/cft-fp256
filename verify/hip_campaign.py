@@ -401,8 +401,9 @@ class Campaign:
         nm = dev.split(" (", 1)[0]
         bus = re.search(r", bus ([0-9a-fA-F:.]+), ", dev)
         fb = re.match(r"^(.*) \(.*, bus ([0-9a-fA-F:.]+)\)$", fxdev)
-        return bool(bus and fb and fb.group(1).lower() == nm.lower()
-                    and fb.group(2).lower() == bus.group(1).lower())
+        same = True     # the next line is marked for the test: with it deleted every device passes
+        same = bool(bus and fb and fb.group(1).lower() == nm.lower() and fb.group(2).lower() == bus.group(1).lower())  # noqa: E501 CAMPAIGN-FX-DEVICE
+        return same
 
     def hold_header(self, hdr, idn, plan_text):
         why = []
@@ -412,12 +413,12 @@ class Campaign:
             if got != v["sha256"]: why.append(w)                  # noqa: E701 CAMPAIGN-TOOL-HOLD
         w = f"the tree is at {idn['commit']}, the header's {hdr['commit']}"
         if hdr["commit"] != idn["commit"]: why.append(w)          # noqa: E701 CAMPAIGN-COMMIT-HOLD
-        if hdr["info"] != idn["info"]:
-            why.append(f"the device line is now {idn['info']!r}, the header's {hdr['info']!r}")
-        if hdr["plan"] != plan_text:
-            why.append("the plan is not the header's")
-        if hdr.get("plant") != self.plant:
-            why.append(f"the plant is {self.plant}, the header's {hdr.get('plant')}")
+        w = f"the device line is now {idn['info']!r}, the header's {hdr['info']!r}"
+        if hdr["info"] != idn["info"]: why.append(w)              # noqa: E701 CAMPAIGN-INFO-HOLD
+        w = "the plan is not the header's"
+        if hdr["plan"] != plan_text: why.append(w)                # noqa: E701 CAMPAIGN-PLAN-HOLD
+        w = f"the plant is {self.plant}, the header's {hdr.get('plant')}"
+        if hdr.get("plant") != self.plant: why.append(w)          # noqa: E701 CAMPAIGN-PLANT-HOLD
         if why:
             raise Stop(4, "this state was made by another build: " + "; ".join(why)
                           + " - a campaign does not cross a build; start a new state")
@@ -445,8 +446,8 @@ class Campaign:
                     ["--format", fmt]
                 out, rc, _s = self.proc(argv, self.env())
                 m = FX.search(out)
-                if not (rc == 0 and m and m.group(8) == "0" and m.group(18) == "GREEN"):
-                    bad.append(f"no plant, {fmt} {op}: exit {rc}, not GREEN")
+                w = f"no plant, {fmt} {op}: exit {rc}, not GREEN"
+                if not (rc == 0 and m and m.group(8) == "0" and m.group(18) == "GREEN"): bad.append(w)  # noqa: E701,E501 CAMPAIGN-PREFLIGHT-CONTROL
                 got.append({"plant": "none", "format": fmt, "op": op,
                             "lanes": int(m.group(8)) if m else None, "rc": rc})
         if bad:
@@ -588,9 +589,10 @@ class Campaign:
                     dl = devlines(out)
                     tiers = sorted(re.search(r"; tier (\w+), ", l).group(1) for l in dl
                                    if re.search(r"; tier (\w+), ", l))
-                    if [devpart(l) for l in dl] != [dev] * 2 or tiers != ["fixed", "generic"]:
-                        raise Stop(2, f"{arm.name}:{k}: hip-progdiff's device lines are not one "
-                                      f"generic and one fixed handle of the header's device")
+                    w = (f"{arm.name}:{k}: hip-progdiff's device lines are not one generic and one "
+                         f"fixed handle of the header's device")
+                    if [devpart(l) for l in dl] != [dev] * 2: raise Stop(2, w)  # noqa: E701
+                    if tiers != ["fixed", "generic"]: raise Stop(2, w)          # noqa: E701 CAMPAIGN-PROGDIFF-TIERS
             if rc == 0 and not fields:
                 raise Stop(2, f"{arm.name}:{k}: exit 0 and no last line of the tool's form")
             want = (arm.fmt, arm.op, arm.stream, str(arm.size), str(base), str(arm.seed))
@@ -607,8 +609,7 @@ class Campaign:
                 if row and arm.seed == (PRE_SEED if arm.kind == "A" else 1):
                     fields["record"] = "the recorded sums" if (fields["in"], fields["generic"]) \
                         == row else "NOT the recorded sums"
-                    if fields["record"] != "the recorded sums":
-                        red = {"kind": "record", "want": row}
+                    if fields["record"] != "the recorded sums": red = {"kind": "record", "want": row}  # noqa: E701,E501 CAMPAIGN-RECORD
             cases = arm.size
         elif arm.kind == "C":
             cases, fields, red = self.chunk_c(arm, k, sums, dev, run)
@@ -653,8 +654,7 @@ class Campaign:
         except (ValueError, IndexError):
             raise Stop(2, f"{arm.name}:{k}: the generator printed no result: {out.strip()[-300:]}")
         hs = [("sw", None, False), ("generic", "generic", False), ("fixed", "fixed", False)]
-        if k % 10 == 0:
-            hs += [("generic-res", "generic", True), ("fixed-res", "fixed", True)]
+        if k % 10 == 0: hs += [("generic-res", "generic", True), ("fixed-res", "fixed", True)]  # noqa: E701,E501 CAMPAIGN-RESIDENT
         got = self.corpus_runs(hs, corpus, dev, run, "C")
         f = {"cases": g["cases"], "aug_left_out": g["aug"], "input": g["sha256"],
              "outputs": {x: got[x]["sha"] for x in got}}
@@ -677,8 +677,7 @@ class Campaign:
             f["record"] = ("the recorded sums" if (pin, pout) == sums["fuzz"][arm.fmt]
                            else "NOT the recorded sums")
             f["prefix200"] = [pin, pout]
-            if f["record"] != "the recorded sums":
-                red = {"kind": "record", "want": sums["fuzz"][arm.fmt]}
+            if f["record"] != "the recorded sums": red = {"kind": "record", "want": sums["fuzz"][arm.fmt]}  # noqa: E701,E501 CAMPAIGN-RECORD-FUZZ
         if red is None:
             for x in list(got.values()):
                 x["out"].unlink(missing_ok=True)
@@ -766,9 +765,10 @@ class Campaign:
             argv[bi + 1] = str(lanes[0])
             out, rc, _s = self.proc(argv, self.env(info=r["arm_kind"] == "B", plant=self.plant))
             again = re.search(r": generic and fixed differ on (\d+)", out)
+            rep = True      # the next line is marked for the test: with it deleted every lane reproduces
+            rep = rc == 1 and bool(again) and again.group(1) != "0"     # CAMPAIGN-LANE-ALONE
             r["lane_alone"] = {"argv": argv[len(self.argv0(self.tool(a0[0]))):], "rc": rc,
-                               "reproduces": rc == 1 and bool(again) and again.group(1) != "0",
-                               "output": out}
+                               "reproduces": rep, "output": out}
             r["note"] = ("the tool keeps the first eight lanes it finds and prints three: more "
                          "may differ than are shown; the count is the tool's")
         text = f"{arm}:{k} ({r['kind']}): {json.dumps(r.get('fields'), sort_keys=True)}\n" + \
@@ -856,7 +856,9 @@ def cmd_run(a):
             walls = [done[f"{arm.name}:{j}"]["wall"] for j in arm.ks if f"{arm.name}:{j}" in done]
             w = (f"the window ends at {a.until}, and {cid} would end past it "
                  f"({'by the p95 of its arm' if walls else 'by its estimate'})")
-            if until and time.time() + (p95(walls) if walls else arm.est) > until: raise Stop(3, w)  # noqa: E701,E501 CAMPAIGN-WINDOW
+            est = arm.est
+            est = p95(walls) if walls else est                            # CAMPAIGN-WINDOW-P95
+            if until and time.time() + est > until: raise Stop(3, w)      # noqa: E701 CAMPAIGN-WINDOW
             if n and n % 100 == 0:
                 c.note({"conduct": c.conduct(), "after": n})
             t0 = time.monotonic()

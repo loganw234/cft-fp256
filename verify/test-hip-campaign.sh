@@ -26,10 +26,25 @@
 #  13  a tool whose ldd names no GPU runtime refuses the start
 #  14  a difference in the fuzz arm and in the referee arm keeps the case
 #  15  the campaign's own plant (fixed-rmm, the plants' build) stops at chunk 0
+#  16  a preflight control (no plant) that is not green refuses the start
+#  17  chunk 0 not the recorded sums is a red of kind record (arms A and B),
+#  18  and so is arm C's first 200 programs not GPU-A's
+#  19  the window by an arm's p95 wall once one of its chunks is done
+#  20  another plan, 21 another plant, 22 another device line on a state:
+#      refused by name (with 5 and 6, every hold of the header)
+#  23  hip-fmadiff naming another GPU than the probe's refuses the start
+#  24  hip-progdiff's two handles not one generic and one fixed: exit 2
+#  25  a red whose first lane does not differ alone says so in RED.json
+#  26  arm C runs resident on one chunk in ten (chunk 0, not chunk 1)
 # With --mutants each check is run again against a copy of the harness with
 # one marked line (# CAMPAIGN-<name>) deleted, and must then FAIL, by name.
 # What it cannot show: the real tools' behaviour on a GPU (the sample and the
-# plant run on both GPUs are that). Run by hand and recorded; no stage runs it.
+# plant run on both GPUs are that); three lines no fake can tell from their
+# mutants: hip-fmadiff's and hip-progdiff's generic sum against the fixed one
+# (a tool whose two sums differ also counts lanes differing and says RED), the
+# referee's output against its .expect (hip-corpus compares the corpus's own
+# expected values and exits 1 first), and the fsync of each chunk's line (a
+# power loss). Run by hand and recorded; no stage runs it.
 #   bash verify/test-hip-campaign.sh [--python PY] [--mutants]
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -64,8 +79,8 @@ def ctl():
 def h(*a):
     return hashlib.sha256(repr(a).encode()).hexdigest()
 def info(tier):
-    return (f"cft hip: hip:0 = {DEV}; this libcft: HIP_ARCH 120, stage 64 MiB; tier {tier}, fixed "
-            f"kernels 134/59 registers")
+    return (f"cft hip: hip:0 = {ctl().get('dev', DEV)}; this libcft: HIP_ARCH 120, stage 64 MiB; "
+            f"tier {tier}, fixed kernels 134/59 registers")
 def log(tool, plants, argv):
     env = {k: os.environ[k] for k in NAMES if k in os.environ}
     with open(T / "calls.jsonl", "a") as f:
@@ -129,7 +144,8 @@ def fmadiff(argv, plants):
 def progdiff(argv, plants):
     n, seed, o = diffopts(argv)
     if os.environ.get("CFT_HIP_INFO") == "1":
-        print(info("generic")); print(info("fixed"))
+        for tier in ctl().get("tiers", ["generic", "fixed"]):
+            print(info(tier))
     differ, sin, sout, sfix = lanes("hip-progdiff", n, seed, o, plants)
     print(f"progdiff --format {o['format']} --op {o['op']} --stream {o['stream']}: {n} cases from "
           f"lane {o['base']}, seed {seed}, on hip:0 (the device: CFT_HIP_INFO's line): generic and "
@@ -321,6 +337,21 @@ why=""
 fail() { why="$*"; return 1; }
 has() { grep -qF -- "$1" "$T/run.txt" || fail "the output does not say \"$1\": $(tail -n 2 "$T/run.txt" | tr '\n' ' ' | cut -c1-300)"; }
 reset() { rm -rf "$T/$1" "$T/control.json" "$T/calls.jsonl" "$T/noruntime.txt"; }
+later() { "$PY" -c "import time; print(time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() + $1 * 3600)))" | tr -d '\r'; }
+sumsx() {   # <out> <row's first words>: the test's sums with that row's first sum one digit off
+  "$PY" -B - "$TW/sums.txt" "$TW/$1" "$2" <<'EOF'
+import sys
+src, out, pre = sys.argv[1:4]
+lines = open(src, encoding="utf-8").read().splitlines()
+row = next((i for i, l in enumerate(lines) if l.startswith(pre)), None)
+if row is None:
+    sys.exit("no row " + pre)
+f = lines[row].split()
+f[4] = f[4][:-1] + ("0" if f[4][-1] != "0" else "1")
+lines[row] = " ".join(f)
+open(out, "w", encoding="utf-8", newline=chr(10)).write(chr(10).join(lines) + chr(10))
+EOF
+}
 
 c1() {   # the recorded sums file, held to its sources
   "$PY" -B - "$(w "$ROOT")" "${SUMSFILE:-$(w "$ROOT")/verify/hip_campaign_sums.txt}" "${RUNSH:-$(w "$ROOT")/verify/run.sh}" > "$T/run.txt" 2>&1 <<'EOF' || fail "$(tail -n 3 "$T/run.txt" | tr '\n' ' ')"
@@ -529,8 +560,84 @@ c15() {  # the campaign's own plant: the plants' build under fixed-rmm stops at 
     --git "$TW/bin/git" --ldd "$TW/bin/ldd" --python "$PY" > "$T/run.txt" 2>&1; rc=$?
   [ $rc = 4 ] || fail "a start after the plant's red exited $rc"
 }
+c16() {  # a preflight control (no plant) that is not green: the start refused, no header
+  reset s16; ctl '{"exit": {"fp128-fma-study-0": 1}}'
+  camp s16 plan4.txt; local rc=$?
+  [ $rc = 4 ] || { fail "a control that differs: exit $rc"; return; }
+  has "no plant, fp128 fma" || return
+  [ ! -e "$T/s16/campaign.json" ] || fail "a header was written"
+}
+c17() {  # chunk 0 not the recorded sums (arm A here; arm B's is the same line): a red of kind record
+  reset s17; sumsx sums-a.txt "fmadiff fp256 study fma" || { fail "no row to move"; return; }
+  camp s17 plan4.txt --sums "$TW/sums-a.txt"; local rc=$?
+  [ $rc = 1 ] || { fail "chunk 0 against another record: exit $rc"; return; }
+  grep -q '"kind": "record"' "$T/s17/RED.json" 2>/dev/null || fail "RED.json is not of kind record"
+}
+c18() {  # arm C's first 200 programs not GPU-A's sums: a red of kind record
+  reset s18; sumsx sums-c.txt "fuzz fp256" || { fail "no row to move"; return; }
+  printf 'C-fp256 C fp256 - - 17 300 1 60\n' > "$T/plan6.txt"
+  camp s18 plan6.txt --sums "$TW/sums-c.txt"; local rc=$?
+  [ $rc = 1 ] || { fail "arm C's chunk 0 against another record: exit $rc"; return; }
+  grep -q '"kind": "record"' "$T/s18/RED.json" 2>/dev/null || fail "RED.json is not of kind record"
+}
+c19() {  # the window by the arm's p95 wall once a chunk is done: one of 2 h does not start in 1 h
+  reset s19
+  printf 'A-long A fp256 fma study 20261110 1073741824 3 5\n' > "$T/plan7.txt"
+  camp s19 plan7.txt --until "$(later 3)" || { fail "the first run exited $?"; return; }
+  "$PY" -B -c "
+import json, sys
+p = sys.argv[1]; r = json.loads(open(p).readline()); r['wall'] = 7200.0
+open(p, 'w', newline=chr(10)).write(json.dumps(r, sort_keys=True) + chr(10))" "$T/s19/chunks.jsonl"
+  camp s19 plan7.txt --until "$(later 1)"; local rc=$?
+  [ $rc = 3 ] || { fail "a done chunk of 2 h against a window of 1 h: exit $rc"; return; }
+  has "by the p95 of its arm"
+}
+c20() {  # another plan on a state: refused by name
+  reset s20; camp s20 plan4.txt || { fail "the first run exited $?"; return; }
+  { cat "$T/plan4.txt"; echo "# a comment"; } > "$T/plan8.txt"
+  camp s20 plan8.txt; local rc=$?
+  [ $rc = 4 ] || { fail "another plan: exit $rc"; return; }
+  has "the plan is not the header's"
+}
+c21() {  # another plant on a state: refused by name
+  reset s21; camp s21 plan4.txt || { fail "the first run exited $?"; return; }
+  camp s21 plan4.txt --plant fixed-rmm; local rc=$?
+  [ $rc = 4 ] || { fail "another plant: exit $rc"; return; }
+  has "the plant is fixed-rmm"
+}
+c22() {  # another device line on a state (its runtime moved): refused by name
+  reset s22; camp s22 plan4.txt || { fail "the first run exited $?"; return; }
+  ctl '{"dev": "NVIDIA GeForce RTX 5060 Ti (sm_120, 36 multiprocessors, bus 0000:05:00.0, 16283 MiB), HIP platform nvidia, runtime 99999, driver 13040; of 1 visible, CUDA_VISIBLE_DEVICES=1"}'
+  camp s22 plan4.txt; local rc=$?
+  [ $rc = 4 ] || { fail "another device line: exit $rc"; return; }
+  has "the device line is now"
+}
+c23() {  # hip-fmadiff naming another GPU than the probe's: the start refused
+  reset s23; ctl '{"fxdev": "NVIDIA GeForce RTX 4070 (sm_89, bus 0000:01:00.0)"}'
+  camp s23 plan4.txt; local rc=$?
+  [ $rc = 4 ] || { fail "hip-fmadiff on another GPU: exit $rc"; return; }
+  has "does not name the probe's device"
+}
+c24() {  # hip-progdiff's two handles both generic: a run that could not be made (exit 2), not a red
+  reset s24; ctl '{"tiers": ["generic", "generic"]}'
+  camp s24 plan1.txt; local rc=$?
+  [ $rc = 2 ] || { fail "hip-progdiff with two generic handles: exit $rc"; return; }
+  has "one generic and one fixed handle" || return
+  [ ! -e "$T/s24/RED.json" ] || fail "it wrote RED.json"
+}
+c25() {  # a red whose first lane does not differ alone: RED.json says it does not reproduce
+  reset s25; ctl '{"exit": {"fp128-add-edge-1073741824": 1}, "red_lanes": []}'
+  camp s25 plan1.txt; local rc=$?
+  [ $rc = 1 ] || { fail "the scripted exit 1 gave exit $rc"; return; }
+  grep -q '"reproduces": false' "$T/s25/RED.json" || fail "RED.json does not say the lane alone does not reproduce"
+}
+c26() {  # arm C runs resident on chunk 0, one chunk in ten, and not on chunk 1
+  reset s26; camp s26 plan1.txt || { fail "the run exited $?"; return; }
+  local n; n=$("$PY" -B -c "import json,sys; print(sum(1 for l in open(sys.argv[1]) if (r := json.loads(l))['tool'] == 'hip-corpus' and '--resident' in r['argv']))" "$T/calls.jsonl" | tr -d '\r')
+  [ "$n" = 2 ] || fail "$n resident hip-corpus calls, not 2 (chunk 0's generic and fixed)"
+}
 
-CASES="c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15"
+CASES="c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17 c18 c19 c20 c21 c22 c23 c24 c25 c26"
 nf=0; nc=0
 for c in $CASES; do
   nc=$((nc + 1)); why=""
@@ -540,7 +647,9 @@ if [ $MUT = 1 ]; then
   # each marked line deleted in a copy of the harness: the case named must then fail
   for e in INTERLEAVE:c9 UNSET:c11 LDD:c13 TOOL-HOLD:c5 COMMIT-HOLD:c6 PREFLIGHT:c12 TORN-DROP:c4 \
            DUP-REFUSE:c7 FOREIGN-REFUSE:c7 EXIT2:c8 RED-STOP:c3 RED-CASE:c3 RED-BLOCKS:c3 \
-           RESUME-SKIP:c2 WINDOW:c10; do
+           RESUME-SKIP:c2 WINDOW:c10 PREFLIGHT-CONTROL:c16 RECORD:c17 RECORD-FUZZ:c18 \
+           WINDOW-P95:c19 PLAN-HOLD:c20 PLANT-HOLD:c21 INFO-HOLD:c22 FX-DEVICE:c23 \
+           PROGDIFF-TIERS:c24 LANE-ALONE:c25 RESIDENT:c26; do
     m=${e%%:*}; c=${e#*:}; nc=$((nc + 1))
     grep -q "# .*CAMPAIGN-$m\$" "$ROOT/verify/hip_campaign.py" || { echo "FAIL  mutant $m: no marked line in the harness"; nf=$((nf + 1)); continue; }
     grep -v "# .*CAMPAIGN-$m\$" "$ROOT/verify/hip_campaign.py" > "$T/mutant.py"
