@@ -22,7 +22,8 @@
 #  10  the window: no chunk starts that would end past --until (exit 3)
 #  11  none of the ten names the GPU stages unset reaches a tool, the tier and
 #      the device set as the stages set them
-#  12  a preflight plant that is not red at its count refuses the start
+#  12  a preflight plant not red at its count, green, echoing another plant or
+#      on another GPU refuses the start
 #  13  a tool whose ldd names no GPU runtime refuses the start
 #  14  a difference in the fuzz arm and in the referee arm keeps the case
 #  15  the campaign's own plant (fixed-rmm, the plants' build) stops at chunk 0
@@ -63,7 +64,6 @@
 #    the first chunk's outputs they compare lane by lane, so the exit, the
 #    word, the count and the two sums move together; an exit 0 with no line
 #    is case 28's; the preflight control's terms (PREFLIGHT-CONTROL) likewise
-#  - the plant's name echoed in the preflight is the tool's own environment's
 #  - a time out within EXIT2 (rc None also fails rc 0 and rc 1), and a
 #    generator's exit 1 there (it leaves no result, case 32's)
 #  - the environment guard behind UNSET (it fires only if that filter is lost)
