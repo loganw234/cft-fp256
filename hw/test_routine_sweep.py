@@ -59,6 +59,9 @@ one process at a time:
             first (version) line apart. Skipped by name on MPFR 4.1.
   rate      no assertion: each of --names (default the nine) under `all` over --rate-lanes (2^18) lanes on the software backend: the `device s`,
             `oracle s` line and lanes a second
+  lines     (parcel M3Q) the tool's two lines of what it is doing: the progress line (CFT_SWEEP_PROGRESS_S) in a run, its `done` rising to the slice's size and the verdict
+            lines judged as before; none at 0, a bad value refused; and the stop line a TERM gets, in a device call and in the oracle (CFT_SWEEP_STALL holds the first call
+            there), with the seconds of the phase in flight in its figures; none under SIGKILL (the check's own negative), and none from a tool built without the handler
   legs      the judges this file uses, each leg of each failing alone on doctored input, and green on the real one
 
 Prints one line a group and a last line "routine-sweep test: N checks, F failed, S skipped".
@@ -1472,6 +1475,73 @@ def group_rate(tool, names, lanes):
             print(f"    {n:6s} no timing line: {why}")
 
 
+def term_case(exe: str, imgs: str, stall: str, after: float = 1.5, sig: str = "TERM"):
+    """Run a slice with the tool held in a phase (CFT_SWEEP_STALL), signal it after `after` seconds, and return (rc, the stop line's match or None, how long it took to end):
+    the tool's stderr is read to its `image` line first, so the signal reaches the slice and not the start-up."""
+    import signal as _sig
+    e = dict(os.environ)
+    e.pop("CFT_SOAK_ARTIFACT", None)
+    e.update(CFT_SWEEP_IMAGES=imgs, CFT_SWEEP_STALL=stall, CFT_SWEEP_PROGRESS_S="0.2", CFT_SWEEP_LANES="64")
+    p = subprocess.Popen([exe, "exp-f32", "0x3f800000", "0x3f800100", "rne"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+    first = p.stderr.readline()
+    t_start = time.time()
+    buf = [first]
+    while "image exp" not in buf[-1] and buf[-1]:
+        buf.append(p.stderr.readline())
+    time.sleep(after)
+    t_sig = time.time()
+    p.send_signal(getattr(_sig, "SIG" + sig))
+    try:
+        p.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+    rest = p.stderr.read()
+    p.stdout.read()
+    text = "".join(buf) + rest
+    return p.returncode, L.ROUTINE_STOP_LINE.search(text), time.time() - t_sig
+
+
+def group_lines(tool, tree, work, imgs):
+    """Parcel M3Q: the tool's progress and stop lines (see the group's description above)."""
+    op, lo, hi = "exp-f32", 0x3f800000, 0x3f801000
+    rc, text, _m = tool.run(op, lo, hi, "rne", env={"CFT_SWEEP_LANES": "256", "CFT_SWEEP_PROGRESS_S": "0.0001"})
+    prog = [L.ROUTINE_PROGRESS_LINE.fullmatch(x) for x in text.splitlines() if x.startswith("routine-sweep progress:")]
+    done = [int(m.group(2)) for m in prog if m]
+    check("lines: a run at 256 lanes a call over 4096 encodings writes progress lines the library's pattern matches (every one of them), a line a call (16)",
+          prog and all(prog) and len(done) == 16, f"{len(prog)} lines: {text[-300:]}")
+    check("lines: their `done` rises by a call's 256 to the slice's 4096 and every line says `of 4096`, and t does not go back",
+          done == [256 * (i + 1) for i in range(16)] and all(int(m.group(3)) == 4096 for m in prog) and sorted(float(m.group(1)) for m in prog) == [float(m.group(1)) for m in prog], str(done))
+    check("lines: the verdict of that run is judged as before (judge_run, its cover rule: parse_soak takes the log with the lines in it)", judge_run(rc, text, op, "rne", lo, hi, 1)[0], text[-300:])
+    rc, text, _m = tool.run(op, lo, hi, "rne", env={"CFT_SWEEP_LANES": "256", "CFT_SWEEP_PROGRESS_S": "0"})
+    check("lines: CFT_SWEEP_PROGRESS_S=0 writes none", rc == 0 and "routine-sweep progress" not in text, text[-200:])
+    rc, text, _m = tool.run(op, lo, hi, "rne", env={"CFT_SWEEP_PROGRESS_S": "soon"})
+    check("lines: a CFT_SWEEP_PROGRESS_S that is not a number is refused, exit 2, by name", rc == 2 and "CFT_SWEEP_PROGRESS_S" in text, f"rc {rc} {text[-200:]}")
+    rc, text, _m = tool.run(op, lo, hi, "rne", env={"CFT_SWEEP_STALL": "nowhere:1"})
+    check("lines: a CFT_SWEEP_STALL that names no phase is refused, exit 2, by name", rc == 2 and "CFT_SWEEP_STALL" in text, f"rc {rc} {text[-200:]}")
+    rc, text, _m = tool.run(op, lo, hi, "rne", env={"CFT_SWEEP_LANES": "256"})
+    check("lines: a run that is not stopped writes no stop line (and at the default 15 s, no progress line in this short a run)",
+          rc == 0 and "stopped by TERM" not in text and "routine-sweep progress" not in text, text[-200:])
+    # TERM, in each phase
+    rc, m, took = term_case(tool.path, imgs, "device:30")
+    check("lines: TERM in a device call (held there 30 s, signalled after 1.5 s) ends the tool at once with its stop line `in a device call`, the phase 1 to 6 s old and counted in the device's seconds",
+          m is not None and m.group(1) == "in a device call" and 1.0 <= float(m.group(7)) <= 6.0 and float(m.group(5)) >= float(m.group(7)) and rc == -15 and took < 5.0,
+          f"rc {rc}, {took:.1f} s, {m.group(0) if m else None}")
+    rc, m, took = term_case(tool.path, imgs, "oracle:30")
+    check("lines: TERM in the oracle (held there 30 s) says `in the oracle`, the phase 1 to 6 s old and counted in the oracle's seconds, the device's seconds those of the call before",
+          m is not None and m.group(1) == "in the oracle" and 1.0 <= float(m.group(7)) <= 6.0 and float(m.group(6)) >= float(m.group(7)) and rc == -15 and took < 5.0,
+          f"rc {rc}, {took:.1f} s, {m.group(0) if m else None}")
+    check("lines: the stop line's `done` is 0 of the slice's 256 encodings (the first call, of 64 lanes, is the one held)",
+          m is not None and int(m.group(3)) == 0 and int(m.group(4)) == 256, m.group(0) if m else "")
+    rc, m, took = term_case(tool.path, imgs, "device:30", sig="KILL")
+    check("lines: CONTROL - SIGKILL, which no handler can catch, leaves no stop line (so the check above can fail), and ends the tool with -9", m is None and rc == -9, f"rc {rc}, {m.group(0) if m else None}")
+    # a tool built without the handler is red where the plain one is green
+    exe = plant_tool(tree, work, "no-term-handler", [("tools/routine_sweep.c", "    signal(SIGTERM, on_term);\n    rc = run_slice(&J, lo, hi);", "    rc = run_slice(&J, lo, hi);")])
+    if exe:
+        rc, m, took = term_case(exe, imgs, "device:30")
+        check("lines: a tool built without the SIGTERM handler leaves no stop line under the same TERM (the plain tool's is above): the handler is what writes it", m is None and rc == -15, f"rc {rc}, {m.group(0) if m else None}")
+
+
 def group_legs(tool, imgs, work):
     """Each leg of judge_run (and of the oracle and marks comparisons) failing alone on doctored input; green on the real one."""
     rc, text, m = tool.run("exp-f32", 0x3f800000, 0x3f800100, "all")
@@ -1636,6 +1706,7 @@ def main() -> int:
                                      ("rule", lambda: group_rule(tool, tree, work, imgs, base)),
                                      ("unchanged", lambda: group_unchanged(ROOT, base, work)),
                                      ("rate", lambda: group_rate(tool, names, rate_lanes)),
+                                     ("lines", lambda: group_lines(tool, tree, work, imgs)),
                                      ("legs", lambda: group_legs(tool, imgs, work))):
                         if want(name) and (name != "rate" or only is not None):
                             n0, f0 = CHECKS, len(FAILS)

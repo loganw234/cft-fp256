@@ -7803,7 +7803,7 @@ def m3q_planner_checks(env: Env, src: str = HERE) -> list:
         c("M3Q retry: a no-device failure of a routine slice, and a timeout of another tool's slice, count toward the quarantine at any size (the second one quarantines), as before",
           (r1, r2, r3, r4) == (False, True, False, True) and not d3.slow, str((r1, r2, r3, r4, d3.slow)))
         # a resume rebuilds the caps and the counts from the records alone
-        recs = [m3q_leg("timeout", lo, lo + full, n=0), m3q_leg("timeout", lo, lo + full, n=2000),
+        recs = [m3q_leg("timeout", 0, full, n=0), m3q_leg("timeout", 0, full, n=2000),
                 m3q_leg("timeout", 0, 8 * A, item="pow-f32-x3f800001-d7043fd38-all", n=4000), m3q_leg("timeout", 0, FL, item="pow-f32-x3f800001-d7043fd38-all", n=6000),
                 m3q_leg("timeout", 0, FL, item="pow-f32-x3f800001-d7043fd38-all", n=8000)]
         d4 = mod.Driver(mod.parse_args(["--out", os.path.join(env.tmp, "m3q-plan-d"), "--dry-run", "--root", ROOT, "--mpfr-prefix", pfx, "--resume", "--probe-cases", str(1 << 28)]))
@@ -7812,12 +7812,12 @@ def m3q_planner_checks(env: Env, src: str = HERE) -> list:
         d4.load_state()
         other = "pow-f32-x3f800001-d7043fd38-all"
         c("M3Q resume: two timeouts of 97 x 2^20 at the same lo leave no quarantine (the old rule's), and a cap of 48 x 2^20 over their range",
-          M3Q_ITEM not in d4.quarantine and d4.retry_cap(M3Q_ITEM, lo, 1 << 28) == 48 * A, f"{d4.quarantine} {d4.retry_cap(M3Q_ITEM, lo, 1 << 28)}")
+          M3Q_ITEM not in d4.quarantine and d4.retry_cap(M3Q_ITEM, 0, 1 << 28) == 48 * A, f"{d4.quarantine} {d4.retry_cap(M3Q_ITEM, 0, 1 << 28)}")
         c("M3Q resume: an item whose records hold two timeouts at the floor has that range quarantined, from the records alone",
           d4.quarantine.get(other) == [(0, FL)], str(d4.quarantine))
-        c("M3Q resume: the planner's next slice of that item starts past the quarantined floor-sized range, and of the first item at its lo at half the size",
+        c("M3Q resume: the planner's next slice of that item starts past the quarantined floor-sized range, and of the first item at its lo at half the size (97 x 2^20 -> 48 x 2^20)",
           [(j["lo"], j["hi"] - j["lo"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [other])][:1] == [(FL, FL)]
-          and [(j["lo"], j["hi"] - j["lo"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [M3Q_ITEM])][:1] == [(0, 1 << 24)],
+          and [(j["lo"], j["hi"] - j["lo"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [M3Q_ITEM])][:1] == [(0, 48 * A)],
           str([(j["lo"], j["hi"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [other])]))
     return out
 
