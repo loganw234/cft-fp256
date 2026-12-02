@@ -150,7 +150,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)            # python -I does not put the script's directory there
 from card_stress_lib import (CPU, DEFAULT_BATCH, EXH, GIT_HASH, HOST, OP_FORMAT, TILE, cadence_reason, covered, first_gap, is_hbm_temperature,  # noqa: E402
-                             iso, manifest_brief, merge_intervals, no_reading, read_records, reach_of, record_batch, resolve_tree,
+                             RETRY_FLOOR, iso, manifest_brief, merge_intervals, no_reading, read_records, reach_of, record_batch, resolve_tree,
                              run_classes, slice_reach, sweep_coverage, sweep_items, tree_key)
 
 # What the catalog says of each item: the space its coverage is counted over (2^32 encodings for the fp32-operand items, the
@@ -856,8 +856,18 @@ def _operand_text(item: str, lo: int, hi: int) -> Optional[str]:
 
 def _quarantined(objs: List[Dict[str, Any]], intervals: Dict[str, List[Tuple[int, int]]]) -> List[Dict[str, Any]]:
     """Every range the driver moved past ('quarantine' events; parcel M3Q), by the event's own fields or, in a record from before them, by its detail text:
-    the item, [lo, hi), the attempts, when, the operand's values for a routine item, and how many of its encodings a slice has covered since (a resume under
-    the retry rule serves the range again)."""
+    the item, [lo, hi), the attempts, when, the operand's values for a routine item, and how many of its encodings a slice has covered since.
+    `released` (send-back 1): a routine range bigger than the floor whose every failed slice at it was a timeout was quarantined by the rule of before the
+    retry (two timeouts at one size); a driver of this rule rebuilds no such quarantine from the records and serves the range again, so status.txt
+    counts it as not quarantined. The report says so, to agree with it; a range at or under the floor, or one a no-device open or an unreadable log
+    quarantined, is held still."""
+    fails: Dict[Tuple[str, int, int], Tuple[set, set]] = {}          # (item, lo, hi): the statuses of its failed slices, the tools of its records
+    for r in objs:
+        sw = r.get("sweep")
+        if r.get("type") == "leg" and r.get("kind") == "sweep" and isinstance(sw, dict) and r.get("status") in ("timeout", "no_device", "parse_error")                 and _int(sw.get("lo")) is not None and _int(sw.get("hi")) is not None:
+            st, tl = fails.setdefault((str(sw.get("item")), _int(sw.get("lo")), _int(sw.get("hi"))), (set(), set()))
+            st.add(r["status"])
+            tl.add(sw.get("tool"))
     out = []
     for r in objs:
         if r.get("type") != "event" or r.get("event") != "quarantine":
@@ -870,8 +880,9 @@ def _quarantined(objs: List[Dict[str, Any]], intervals: Dict[str, List[Tuple[int
         if not item or lo is None or hi is None or not lo < hi:
             continue
         since = sum(max(0, min(b, hi) - max(a, lo)) for a, b in merge_intervals(intervals.get(item, [])))
+        sts, tools = fails.get((item, lo, hi), (set(), set()))
         out.append({"item": item, "lo": lo, "hi": hi, "attempts": n, "when": _when(r.get("ts"), r.get("epoch")), "operand": _operand_text(item, lo, hi),
-                    "covered_since": since})
+                    "covered_since": since, "released": tools == {"routine"} and sts == {"timeout"} and hi - lo > RETRY_FLOOR})
     return out
 
 
@@ -2086,11 +2097,15 @@ def _r_sweep(S: Dict[str, Any]) -> List[str]:
                  f"`oracle` is the slice that ran out of time in the oracle while the card answered, and does not)")
     qs = W.get("quarantined") or []
     if qs:
-        L.append(f"quarantined ranges ({len(qs)}): a slice that failed to finish the number of times in a row the run allows, which the driver moved past:")
+        rel = sum(1 for q in qs if q.get("released"))
+        L.append(f"quarantined ranges ({len(qs)}; {len(qs) - rel} still skipped by a resume, {rel} released by the floor rule): a slice that failed to finish "
+                 f"the number of times in a row the run allows, which the driver moved past:")
         for q in qs:
             L.append(f"  {q['item']} {_hex_range(q['lo'], q['hi'])}" + (f" = {q['operand']}" if q.get("operand") else "")
                      + f", {_g(q['attempts'])} attempts, at {q['when'] or '-'}; "
-                     + (f"{q['covered_since']:,} of its {q['hi'] - q['lo']:,} encodings covered since" if q["covered_since"] else "none of it covered since"))
+                     + (f"{q['covered_since']:,} of its {q['hi'] - q['lo']:,} encodings covered since" if q["covered_since"] else "none of it covered since")
+                     + ("; RELEASED by the floor rule (parcel M3Q): it timed out only above the floor, so a resume rebuilds no quarantine for it and serves it again "
+                        "at half the size that timed out" if q.get("released") else ""))
     if W.get("batches"):
         # only when the run used the chunked tools (--sweep-chunk): the BATCH each slice's tool ran at, which is the number of
         # operands a flag word was compared over (the tools compare flags per batch: docs/CARDDAY.md, "The soak at a larger pass size")

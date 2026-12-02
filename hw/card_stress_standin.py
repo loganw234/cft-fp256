@@ -269,6 +269,7 @@ def routine_main(real, do: str) -> int:
     attrs = ROUTINE_ATTRS if mode == "all" else (mode,)
     imgdir = os.environ.get("CFT_SWEEP_IMAGES") or "sweep-images"
     out(f"standin: env CFT_SWEEP_IMAGES={os.environ.get('CFT_SWEEP_IMAGES', '<unset>')}")
+    out(f"standin: env CFT_SWEEP_STALL={os.environ.get('CFT_SWEEP_STALL', '<unset>')}")        # parcel M3Q: the tool's test hook, which a night's job must not inherit
     nkey = (name, m.group("t")) if m.group("n_nkey") else None
     have = nkey in ROUTINE_STANDIN_N_DIGESTS if nkey else name in ROUTINE_STANDIN_DIGESTS
     if do == "noimage" or not have:       # an n-keyed name at an n the generator does not build has no image (n = 4)

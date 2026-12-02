@@ -8036,9 +8036,72 @@ def m3q_replay_checks(env: Env, src: str = HERE) -> list:
     return out
 
 
+def m3q_released_checks(env: Env, src: str = HERE) -> list:
+    """Send-back 1: the report of a records file holding both kinds of quarantine - a routine range that timed out twice at a size above the floor (the old rule's, which a driver
+    of the floor rule rebuilds no quarantine for: RELEASED), and three that it still holds (a routine range quarantined at the floor, a routine one a no-device open quarantined at a large
+    size, another tool's that timed out twice at a large size) - says which is which, in the header's counts and on each line."""
+    out: list = []
+    A, FL = 1 << 20, 4 << 20
+    rt, other = M3Q_ITEM, "sqrt32-rne"
+    recs = []
+    n = 0
+
+    def leg(status, lo, hi, item, tool):
+        nonlocal n
+        n += 1
+        r = m3q_leg(status, lo, hi, item=item, tool=tool, n=n * 10)
+        r["start"] = r["end"] = f"2026-12-01 10:00:{n:02d}"
+        return r
+
+    def ev(item, lo, hi, detail_only):
+        r = {"type": "event", "event": "quarantine", "ts": "2026-12-01 11:00:00", "epoch": 1.0e9 + 5000,
+             "detail": f"{item} [{lo}, {hi}) failed to finish 2 times; the sweep moves past it", "item": item}
+        if not detail_only:
+            r.update(lo=lo, hi=hi, attempts=2)
+        return r
+    for _ in range(2):
+        recs.append(leg("timeout", 0, 97 * A, rt, "routine"))                       # released: timeouts only, above the floor
+    recs.append(ev(rt, 0, 97 * A, True))                                              # (a record from before the event's fields: its detail text)
+    for _ in range(2):
+        recs.append(leg("timeout", 200 * A, 200 * A + FL, rt, "routine"))             # held: at the floor
+    recs.append(ev(rt, 200 * A, 200 * A + FL, False))
+    for _ in range(2):
+        recs.append(leg("no_device", 400 * A, 497 * A, rt, "routine"))                # held: a no-device open, at a large size
+    recs.append(ev(rt, 400 * A, 497 * A, False))
+    for _ in range(2):
+        recs.append(leg("timeout", 0, 97 * A, other, "divsqrt"))                       # held: another tool's timeouts
+    recs.append(ev(other, 0, 97 * A, False))
+    d = os.path.join(env.tmp, "m3q-released")
+    m3q_write_metrics(os.path.join(d, "metrics.jsonl"), recs)
+    p = subprocess.run([sys.executable, "-B", "-I", os.path.join(src, "card_stress_report.py"), "--no-git", "--no-write", d], capture_output=True, text=True,
+                       timeout=180, env=dict(os.environ, PYTHONIOENCODING="utf-8"), encoding="utf-8")
+    t = p.stdout
+    lines = [x for x in t.splitlines() if x.startswith("  ") and "failed" not in x and "[0x" in x and "attempts" in x]
+    rel = [x for x in lines if "RELEASED by the floor rule" in x]
+    out.append(("M3Q released: the header counts four quarantined ranges, three still skipped by a resume and one released by the floor rule",
+                "quarantined ranges (4; 3 still skipped by a resume, 1 released by the floor rule)" in t, f"rc {p.returncode}: {[x for x in t.splitlines() if 'quarantined ranges' in x][:2]}"))
+    out.append(("M3Q released: exactly one line says RELEASED, and it is the routine range that timed out twice above the floor (the event of a record with no fields, read by its detail text)",
+                len(rel) == 1 and "pow-f32-x3f7fffff-d7043fd38-all [0x00000000, 0x06100000)" in rel[0], str(rel)))
+    out.append(("M3Q released: the floor-sized range, the no-device one and the other tool's carry no RELEASED, four lines in all",
+                len(lines) == 4 and not [x for x in lines if "RELEASED" in x and "0x0c800000" in x] and sum("RELEASED" in x for x in lines) == 1, str(lines)))
+    return out
+
+
+def m3q_stall_drop_checks(env: Env, src: str = HERE) -> list:
+    """Send-back 1: a CFT_SWEEP_STALL in the driver's own environment does not reach a routine job (the stand-in prints the variable as its job was handed it)."""
+    out: list = []
+    R = m3q_run(env, "m3q-stalldrop", [], [], src=src, extra_env={"CFT_SWEEP_STALL": "oracle:99999"},
+                done=lambda r: any(x["status"] == "pass" for x in m3q_slices(r)))
+    sl = [x for x in m3q_slices(R) if x["status"] == "pass"]
+    txt = log_text(R, sl[0]) if sl else ""
+    out.append(("M3Q stall drop: with CFT_SWEEP_STALL=oracle:99999 in the driver's environment the first routine slice passed, and its job was handed the variable unset",
+                bool(sl) and "standin: env CFT_SWEEP_STALL=<unset>" in txt and "oracle:99999" not in txt, txt[:300]))
+    return out
+
+
 def scn_m3q(env: Env, src: str = HERE) -> list:
     return (m3q_attribution_checks(src) + m3q_planner_checks(env, src) + m3q_standin_checks(env, src) + scn_m3q_oracle(env, src) + scn_m3q_stall(env, src)
-            + scn_m3q_floor(env, src) + m3q_replay_checks(env, src))
+            + scn_m3q_floor(env, src) + m3q_released_checks(env, src) + m3q_stall_drop_checks(env, src) + m3q_replay_checks(env, src))
 
 
 def group_routine(env: Env, src: str = HERE) -> list:
@@ -10638,6 +10701,12 @@ def plants(env: Env) -> None:
         ("M3Q: the report counts every timeout as unknown",
          [("card_stress_report.py", 'by = a.get("by") if isinstance(a, dict) else None', "by = None")],
          lambda env, src: scn_m3q_floor(env, src), ["M3Q report: the timeouts are counted by whose they were"]),
+        ("M3Q: a CFT_SWEEP_STALL in the driver's environment reaches a routine job",
+         [("card_stress.py", 'proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"], drop=SWEEP_JOB_DROPS)', 'proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"])')],
+         lambda env, src: m3q_stall_drop_checks(env, src), ["M3Q stall drop: with CFT_SWEEP_STALL=oracle:99999"]),
+        ("M3Q: the report holds a range the floor rule released as still quarantined",
+         [("card_stress_report.py", '"released": tools == {"routine"} and sts == {"timeout"} and hi - lo > RETRY_FLOOR})', '"released": False})')],
+         lambda env, src: m3q_released_checks(env, src), ["M3Q released: the header counts four quarantined ranges"]),
         ("M3Q: the stand-in's stop line is not the tool's words",
          [("card_stress_standin.py", "'in a device call' if kind == 'devicestall' else 'in the oracle'}", "'in the device' if kind == 'devicestall' else 'in the oracle'}")],
          lambda env, src: m3q_standin_checks(env, src), ["M3Q stand-in: its device-stall slice under TERM writes the stop line"]),

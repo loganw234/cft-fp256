@@ -216,6 +216,9 @@ QUICK_SINGLE_ITEMS = ("sqrt32-rne", "rint32-rne")
 QUICK_HOST_ITEMS = ("nextup32", "conv32to64-all", "rem32")
 # What a host job must not see, whatever the environment the driver was started in: it names the card (and a tile of it)
 HOST_JOB_DROPS = ("CFT_SOAK_ARTIFACT", "CFT_XRT_TILES")
+# What no sweep job of this driver may inherit (parcel M3Q, send-back 1): routine-sweep's test hook, which holds the first call in a phase for S seconds
+# (`oracle:S` would make every slice a timeout of the oracle's, retried and quarantined without a word). A shell that still has it set cannot reach a night's tool.
+SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL",)
 # The image of a record that is of the run, not of an image: a wide item refused for want of --mpfr-prefix (Driver.refuse_wide)
 NO_IMAGE = "-"
 
@@ -1944,7 +1947,7 @@ class Driver:
             res = ProcResult()
             res.start = time.time()
             try:
-                proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"])
+                proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"], drop=SWEEP_JOB_DROPS)
             except OSError as e:
                 res.end = time.time()
                 res.error = f"could not start {argv[0]}: {e}"

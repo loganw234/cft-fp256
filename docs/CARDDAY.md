@@ -1350,7 +1350,7 @@ both" - the class-aware planner in the driver, and the coarse key, the whole hos
   the report's section by tree calls too, so the two cannot drift; a slice is under the last `run_start` before it, as
   in the report. A slice of another class stays in `metrics.jsonl` and in the report and is not counted: a resumed run
   on a tree the file has not covered plans that tree's items from the start, a tile item and a host item each by its own
-  class. The seeds, the rates, the quarantine, the disabled items and the disagreements stay the whole file's (a random
+  class. The seeds, the rates, the quarantine (a routine item's by the floor rule, below), the disabled items and the disagreements stay the whole file's (a random
   item draws operands no earlier slice drew, whatever its tree; a finding is never forgotten). A run that does not
   resume, and a resume whose file is all of this class, plan exactly as before.
 - **An old run.** A run before 2026-10-20 recorded its commit and no tree. Where the checkout the driver runs from holds
@@ -1382,7 +1382,13 @@ both" - the class-aware planner in the driver, and the coarse key, the whole hos
   coverage did not. Of the catalog's 71 exhaustive items it plans 36 tile and 31 host (the study's 18 host items and
   parcel DR3's 13; 17 before this change: the 4 never served in that file and DR3's 13).
 - **What it does not do.** A quarantined range (a slice that did not finish `--quarantine-after` times) and a disabled
-  item stay the whole file's: a resume on a new tree still skips a range that hung the card on an old one. A modified
+  item stay the whole file's, rebuilt from the records: a resume on a new tree still skips a range that hung the card on an
+  old one - for every item but a routine one's TIMEOUT. A routine item's quarantine is rebuilt by the rule of "A routine slice
+  that runs out of time" below: only a timeout AT the floor (2^22 encodings), or a no-device open or an unreadable log at any size, counts.
+  So a routine range that timed out only at a larger size (night 1201's nine: twice at full size, never at the floor) is NOT
+  skipped by a resume under this rule: it is served again, at half the size that timed out. A resumed run's status.txt counts it
+  as not quarantined, and the report says `RELEASED by the floor rule` beside it. A disabled item is the whole file's for every
+  item. A modified
   tree is one class per base hash, as the report keys it (the change itself is not recorded). The report derives an old
   run's trees as the planner does (since 2026-10-22, parcel RG; until then it kept such a run apart by its commit, and its
   class "not recorded" and the planner's derived rtl/ tree differed), so where git can say the report's class and the planner's
@@ -2680,7 +2686,15 @@ up to 1,920 s each, in the worst case; to bound a night, name the item out with 
 **The report and status name it.** `status.txt`'s sweep line counts `quarantined ranges N in M item(s)`. The report's SWEEP COVERAGE has, after the slices line,
 `timeouts by whose they were: oracle a, card b, unknown c` (a record with no `attribution`, from before or of another tool, is unknown) and, when any range was
 quarantined, one line each: the item, `[lo, hi)` in hex, for a routine item the swept operand's values (pow at a fixed x sweeps y; at a fixed y, x; atan2 at a fixed x,
-y; the others x), the attempts, when, and how much of the range a slice has covered since. The page (`site/nightly.json`) does not change.
+y; the others x), the attempts, when, and how much of the range a slice has covered since. The header of the list says how many are still skipped by a resume and how
+many are `released by the floor rule`: a range the run quarantined by the old rule (two timeouts at one size above the floor) that a driver of this rule serves again,
+so that the report and status.txt agree on what is skipped (a range at or under the floor, or one a no-device open or an unreadable log quarantined, is still skipped).
+The page (`site/nightly.json`) does not change.
+
+**`CFT_SWEEP_STALL` is a test hook of the tool and a night's tool never sees it.** Set to `device:S` or `oracle:S` in the tool's own environment it holds the first call in that
+phase for S seconds, which is how `hw/test_routine_sweep.py --only lines` (it runs the tool directly) puts a TERM into each phase. The driver drops it from the environment of every
+sweep job (`SWEEP_JOB_DROPS`, as `HOST_JOB_DROPS` drops the card's variables), so a shell that still has it set cannot make a night's slices time out in the oracle, be retried and
+be quarantined without a word. Only a run of the tool by hand, or a test that starts it itself, can set it.
 
 **`--sweep-job-limit S`** replaces the slice's limit by S seconds (0, the default: the rule above); it is the dry suite's way to a timeout in seconds. The dry suite
 exercises the timeout in both hosts: under WSL `timeout` sends TERM and the stand-in (`oracleslow:N`, `devicestall`) prints the tool's stop line; under Git Bash the driver
