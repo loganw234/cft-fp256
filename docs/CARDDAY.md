@@ -2693,8 +2693,9 @@ The page (`site/nightly.json`) does not change.
 
 **`CFT_SWEEP_STALL` is a test hook of the tool and a night's tool never sees it.** Set to `device:S` or `oracle:S` in the tool's own environment it holds the first call in that
 phase for S seconds, which is how `hw/test_routine_sweep.py --only lines` (it runs the tool directly) puts a TERM into each phase. The driver drops it from the environment of every
-sweep job (`SWEEP_JOB_DROPS`, as `HOST_JOB_DROPS` drops the card's variables), so a shell that still has it set cannot make a night's slices time out in the oracle, be retried and
-be quarantined without a word. Only a run of the tool by hand, or a test that starts it itself, can set it.
+sweep job and from the environment of the build step's tool runs (`routine-sweep list`, the exp smoke job and the pow job: `SWEEP_JOB_DROPS`, as `HOST_JOB_DROPS` drops the card's variables), so a
+shell that still has it set cannot make a night's slices time out in the oracle, be retried and be quarantined without a word, nor a build step hang. Only a run of the tool by hand, or a test that
+starts it itself, can set it. (The tool refuses an S over 86400 by name; the dry suite's value is `oracle:600`.) The driver starts the real routine tool in those places only.
 
 **`--sweep-job-limit S`** replaces the slice's limit by S seconds (0, the default: the rule above); it is the dry suite's way to a timeout in seconds. The dry suite
 exercises the timeout in both hosts: under WSL `timeout` sends TERM and the stand-in (`oracleslow:N`, `devicestall`) prints the tool's stop line; under Git Bash the driver
