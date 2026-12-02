@@ -225,6 +225,11 @@ def routine_pace(do: str, total: int) -> None:
 def routine_main(real, do: str) -> int:
     """A routine-sweep invocation: `list`, or `<op word> <lo> <hi> <attribute|all>` (the tool's lines, stderr then stdout)."""
     op = real[1]
+    if os.environ.get("CFT_SWEEP_STALL"):
+        # parcel M3Q, send-back 2: the real tool would hold a call for this variable's seconds; no run of the driver may hand it one (the sweep job, `list`, the build step's smoke jobs), so the stand-in
+        # refuses whichever run is handed it, and a driver that lets a stray value through goes red by name where it passes it
+        err("routine-sweep: (stand-in) CFT_SWEEP_STALL reached this run: the driver must not pass the tool's test hook on")
+        return 2
     if op == "list":
         if os.environ.get("CFT_STANDIN_NO_LIST"):          # a routine-sweep from before `list`: the usage text, exit 2 (routine_sweep.c: argc != 5)
             err(f"usage: {real[0]} <op word> <lo> <hi> <rne|rtz|rdn|rup|rmm|all>")

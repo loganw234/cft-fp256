@@ -862,6 +862,13 @@ def classify_infra(text: str) -> Optional[str]:
 EXH = 1 << 32           # all fp32 encodings
 ATOM = 1 << 20          # slice boundaries are multiples of this
 RETRY_FLOOR = 4 * ATOM    # parcel M3Q: the smallest slice a timed-out routine slice is retried at (2^22 encodings); Driver.slice_failed
+
+
+def counts_toward_quarantine(tool: Optional[str], status: str, size: int) -> bool:
+    """Whether one failed exhaustive slice (a timeout, a no-device open or an unreadable log) of `size` encodings counts toward --quarantine-after: every failure
+    does but a routine slice's TIMEOUT above the floor, which the retry serves again smaller. The driver (Driver.slice_failed, and load_state's replay of the
+    records) and the report (which of the old quarantines a resume releases) decide by this one function."""
+    return not (tool == ROUTINE_TOOL and status == "timeout" and size > RETRY_FLOOR)
 MODES5 = ("rne", "rtz", "rdn", "rup", "rmm")
 MODES4 = ("rne", "rtz", "rdn", "rup")
 

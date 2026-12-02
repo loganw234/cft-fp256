@@ -2075,8 +2075,8 @@ class Driver:
         size = hi - lo
         if tool == L.ROUTINE_TOOL and status == "timeout":
             self.slow.setdefault(name, []).append((lo, hi, max(L.RETRY_FLOOR, size // 2 // L.ATOM * L.ATOM)))
-            if size > L.RETRY_FLOOR:
-                return False
+        if not L.counts_toward_quarantine(tool, status, size):
+            return False
         k = (name, lo, hi)
         self.fail_slices[k] = self.fail_slices.get(k, 0) + 1
         return self.fail_slices[k] >= self.a.quarantine_after
@@ -2964,7 +2964,7 @@ class Driver:
              f"equal ROUTINE_DIGESTS for the {len(L.ROUTINE_DIGESTS)} routines and ROUTINE_N_DIGESTS' {len(L.ROUTINE_N_DIGESTS)} rows{said}")
         if bad:
             return
-        env = {k2: v for k2, v in os.environ.items() if k2 not in HOST_JOB_DROPS}
+        env = {k2: v for k2, v in os.environ.items() if k2 not in HOST_JOB_DROPS + SWEEP_JOB_DROPS}      # parcel M3Q: `list`, the exp smoke and the pow job do not see a stray CFT_SWEEP_STALL either
         env["CFT_SWEEP_IMAGES"] = d
         tool = os.path.join(host, "routine-sweep")
 
