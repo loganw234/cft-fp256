@@ -860,6 +860,7 @@ class Driver:
         self.build_id: Optional[str] = None                 # the tools' build id, once the build step has asserted it
         self.quarantine: Dict[str, List[Tuple[int, int]]] = {}
         self.fail_slices: Dict[Tuple[str, int, int], int] = {}
+        self.slow: Dict[str, List[Tuple[int, int, int]]] = {}    # parcel M3Q: a routine item's timed-out ranges (lo, hi, the cap on a slice overlapping it)
         # The host pool (below): threads of this process, one soak process each, on the `cpu` pseudo-image. The sweep's
         # state above (served, intervals, seed_n, item_bad, disabled_items, fail_slices, quarantine, rate) is shared by
         # the card's sweep, which only touches TILE items, and the pool, which only touches HOST ones; pool_lock (re-entrant)
@@ -1255,6 +1256,11 @@ class Driver:
         }
         if v and v.notes:
             rec["notes"] = v.notes
+        if status == "timeout" and sweep is not None and sweep.get("tool") == L.ROUTINE_TOOL:
+            # parcel M3Q: whose timeout it was, from the tool's own lines (the log's text is read for no other timeout)
+            rec["attribution"] = L.attribute_timeout(text, dur, self.a.attribution_stale)
+            if rec["attribution"]["by"] == "oracle":
+                rec["reason"] = f"{rec['attribution']['why']}; signalled {res.killed or 'TERM'} at the limit of {cmd.timeout:.0f} s"
         self.rec(rec)
         self.tally(img.name, status)
         self.say(f"leg {leg} on {img.name}: {status} in {dur:.1f} s"
@@ -1640,8 +1646,7 @@ class Driver:
                             sm[0] += int((r.get("counts") or {}).get("cases", 0))
                             sm[1] += int((r.get("counts") or {}).get("skipped", 0))
                     if r.get("status") in ("timeout", "no_device", "parse_error") and "lo" in sw:
-                        k = (sw["item"], int(sw["lo"]), int(sw["hi"]))
-                        self.fail_slices[k] = self.fail_slices.get(k, 0) + 1
+                        self.slice_failed(sw["item"], sw.get("tool"), int(sw["lo"]), int(sw["hi"]), r["status"])
                     self.note_rate(r)
         for nm_, n_ in self.item_bad.items():
             if n_ > self.a.quarantine_after:
@@ -1873,6 +1878,9 @@ class Driver:
             job: Dict[str, Any] = {"item": it, "units": units, "slice_secs": slice_secs, "tile": None}
             if it.kind == "exhaustive":
                 lo = gap[0]
+                if it.tool == L.ROUTINE_TOOL and it.name in self.slow:
+                    units = self.retry_cap(it.name, lo, units)         # parcel M3Q: a slice over a range that timed out is at most its half
+                    job["units"] = units
                 hi = min(gap[1], lo + units)
                 job.update(lo=lo, hi=hi)
                 reserved.setdefault(it.name, []).append((lo, hi))
@@ -1909,6 +1917,8 @@ class Driver:
                 job["tile"] = k + 1
                 job["sweep"]["tile"] = k + 1
             job["timeout"] = max(180.0, 3.0 * slice_secs + 120.0)
+            if self.a.sweep_job_limit:
+                job["timeout"] = float(self.a.sweep_job_limit)         # parcel M3Q: the dry suite's way to a timeout in seconds, not minutes
             wave.append(job)
         return wave
 
@@ -2021,12 +2031,52 @@ class Driver:
                     self.disagreements += 1
             elif it.kind == "exhaustive":
                 k = (it.name, job["lo"], job["hi"])
-                self.fail_slices[k] = self.fail_slices.get(k, 0) + 1
-                if self.fail_slices[k] >= self.a.quarantine_after:
+                if self.slice_failed(it.name, it.tool, job["lo"], job["hi"], st):
                     self.quarantine.setdefault(it.name, []).append((job["lo"], job["hi"]))
                     ev.append(("quarantine", f"{it.name} [{job['lo']}, {job['hi']}) failed to finish "
-                               f"{self.fail_slices[k]} times; the sweep moves past it", {"item": it.name}))
+                               f"{self.fail_slices[k]} times; the sweep moves past it",
+                               {"item": it.name, "lo": job["lo"], "hi": job["hi"], "attempts": self.fail_slices[k]}))
+                elif it.tool == L.ROUTINE_TOOL and st == "timeout":
+                    ev.append(("slice_retry", f"{it.name} [{job['lo']}, {job['hi']}) ran out of time at {job['hi'] - job['lo']:,} encodings"
+                               + f"; a slice over it is at most {self.slow[it.name][-1][2]:,} encodings (the floor is {L.RETRY_FLOOR:,})",
+                               {"item": it.name, "lo": job["lo"], "hi": job["hi"], "cap": self.slow[it.name][-1][2]}))
+            att = rec.get("attribution") or {}
+            if st == "timeout" and att.get("by") == "oracle":
+                ev.append(("oracle_timeout", f"{it.name} [{job['lo']}, {job['hi']}): {att['why']}; the card answered, so this is not a failure of "
+                           f"the card to answer", {"item": it.name, "lo": job["lo"], "hi": job["hi"], "device_s": att["device_s"],
+                                                   "oracle_s": att["oracle_s"], "done": att["done"], "of": att["of"]}))
         return ev
+
+    def retry_cap(self, name: str, lo: int, units: int) -> int:
+        """The size of the slice from `lo` of a routine item, `units` at most: where it overlaps a range that timed out (self.slow) it is cut to
+        that range's cap, again until no range it still overlaps cuts it. Ranges that were left behind (the slice after them starts past their end)
+        cut nothing, so the caps recede as the sweep leaves a slow region, the way they were laid down."""
+        while True:
+            cap = units
+            for tlo, thi, c in self.slow.get(name, ()):
+                if tlo < lo + units and lo < thi:
+                    cap = min(cap, c)
+            if cap >= units:
+                return units
+            units = cap
+
+    def slice_failed(self, name: str, tool: Optional[str], lo: int, hi: int, status: str) -> bool:
+        """Fold one exhaustive slice that did not finish into fail_slices, and (parcel M3Q) into the item's timed-out ranges, which cap any
+        later slice that overlaps one (retry_cap); True when its
+        range is to be quarantined now (it has failed --quarantine-after times). The records' replay (load_state) calls this too, so a resume
+        rebuilds the cap and the counts from metrics.jsonl alone.
+        A routine slice that timed out is served again from the same lo at half its size, down to L.RETRY_FLOOR (4 x ATOM = 2^22 encodings: at
+        the slowest oracle measured on the box, 32.6 k encodings a second, that is 129 s, and a job's limit is 1,920 s); only such a slice AT the
+        floor counts toward the quarantine, so a range is quarantined only after it failed at a size the tool should finish in. Every other
+        failure (a no-device open, a log no parser reads, any other tool) counts as before, at any size."""
+        size = hi - lo
+        if tool == L.ROUTINE_TOOL and status == "timeout":
+            self.slow.setdefault(name, []).append((lo, hi, max(L.RETRY_FLOOR, size // 2 // L.ATOM * L.ATOM)))
+            if size > L.RETRY_FLOOR:
+                return False
+        k = (name, lo, hi)
+        self.fail_slices[k] = self.fail_slices.get(k, 0) + 1
+        return self.fail_slices[k] >= self.a.quarantine_after
 
     def whole_space_events(self, it: L.Item) -> List[Tuple[str, str, Dict[str, Any]]]:
         """When an item with a whole-space figure (Item.whole: HC's `hard-count` totals, CL's cvtto64-class counts, k x E for the
@@ -2084,7 +2134,8 @@ class Driver:
                 break
             recs = self.run_wave(img, wave)
             waves += 1
-            bad = [r for r in recs if r["status"] in ("timeout", "no_device")]
+            # parcel M3Q: a routine slice whose tool's own line shows it ran out of time in the oracle is not the card failing to answer
+            bad = [r for r in recs if r["status"] in ("timeout", "no_device") and (r.get("attribution") or {}).get("by") != "oracle"]
             for r in recs:
                 if r["status"] in ("pass", "fail"):
                     self.streak = 0
@@ -2485,6 +2536,7 @@ class Driver:
                 intervals = {k: list(v) for k, v in self.intervals.items()}
                 served, rate, disabled = dict(self.served), dict(self.rate), dict(self.disabled_items)
                 disagreements, pool_served = self.disagreements, self.pool_served
+                nq, nqi = sum(len(v) for v in self.quarantine.values()), sum(1 for v in self.quarantine.values() if v)
                 routine = list(self.routine_marks)
                 in_flight = sorted(f"{n} [{s['job']['sweep'].get('lo', s['job']['sweep'].get('count'))}"
                                    f"{'-' + str(s['job']['sweep']['hi']) if 'hi' in s['job']['sweep'] else ' cases'}]"
@@ -2532,7 +2584,8 @@ class Driver:
             lines.append(f"sweep      exhaustive {ex_cov:,} of {ex_total:,} encodings"
                          f" ({(100.0 * ex_cov / ex_total) if ex_total else 0:.3f} %); "
                          f"slices served {sum(served.values())}; random items begun {rnd};"
-                         f" disagreements {disagreements}; rates {{{', '.join(f'{k}: {v:,.0f}/s' for k, v in sorted(rate.items()))}}}")
+                         f" disagreements {disagreements}; quarantined ranges {nq} in {nqi} item(s);"
+                         f" rates {{{', '.join(f'{k}: {v:,.0f}/s' for k, v in sorted(rate.items()))}}}")
             if any(self.not_counted):
                 lines.append(f"resume     this run counts its own tree class: {self.not_counted[0]} finished sweep slice(s) of other classes and "
                              f"{self.not_counted[1]} of an unknown class stay in metrics.jsonl and are not in the figures above")
@@ -3470,6 +3523,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
                    "CFT_XRT_TILES), or a number")
     g.add_argument("--sweep-weights", default="exhaustive=3,random=1", help="share of sweep slices by campaign kind")
     g.add_argument("--quarantine-after", type=int, default=2, help="a slice that fails to finish this often is moved past")
+    g.add_argument("--sweep-job-limit", type=float, default=0, help="the seconds a sweep job may run, in place of the rule max(180, 3 x "
+                   "--sweep-slice-seconds + 120) (0, the default: the rule); a test's way to a timeout in seconds")
+    g.add_argument("--attribution-stale", type=float, default=L.ATTRIBUTION_STALE_S,
+                   help="a routine slice that timed out: its tool's last progress line older than this many seconds at the stop, or a device call "
+                   "in flight longer, is a stall (the card's or unknown), not a slice that ran out of time in the oracle (parcel M3Q)")
     g.add_argument("--no-sweep", action="store_true", help="the battery only (no host pool either)")
     g.add_argument("--host-workers", type=int, default=8, help="the host pool: this many CPU-only soak processes at once, "
                    "from the run's start to its end, for the HOST items (the conversions, next, logB, class, remainder: "

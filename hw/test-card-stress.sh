@@ -23,7 +23,7 @@
 #
 # Groups for --only: parsers commands standin normal cadence fail timeout deaf nodevice cardlost stopfile deadline
 # rotation diskfloor guard sweep disagree telemetry build buildreal internal signal torn disable sweepall
-# pool seeds trees items chunk records notes resume wide routine probe testfiles report plants. `deaf` (a process that ignores SIGTERM),
+# pool seeds trees items chunk records notes resume wide routine slowslice probe testfiles report plants. `deaf` (a process that ignores SIGTERM),
 # `signal` and `buildreal` need POSIX, and so does the pool group's niceness check and the records and wide groups'
 # real (not dry) runs over test doubles: each is skipped by name elsewhere. `probe` (parcel TP, 2026-10-28): the card's rates - the probe leg in the dry run with and
 # without --rate-probe, what it does when the card misbehaves, and host/tools/rate_probe.c on the software backend (POSIX with cc and make; skipped by name
@@ -39,6 +39,8 @@
 # tree class; its last check, the planner over a real file of the lead's stress run (his two nights', his three nights', or a later night's: it derives
 # what it expects from the file, and holds the figures measured on his two files only for those, by sha256), is skipped by name unless CARD_STRESS_RESUME_RUN names
 # that run's directory (the one holding metrics.jsonl) and the checkout holds its first commit, 881bbcb.
+# `slowslice` (parcel M3Q, 2026-12-02): whose timeout a routine slice's was (the tool's progress and stop lines, the driver's attribution, the old logs read as before), the retry at half
+# the size down to the floor, the quarantine only at the floor, and a resume rebuilding it from the records; about 3 minutes. Its plants are CARD_STRESS_PLANT='M3Q: '.
 # `testfiles` (parcel TG, 2026-10-23): hw/test_card_stress_report.py and hw/test_card_stress_progress.py, the report's own test and the nightly page's, each run
 # as a process (about 5 s and 16 s) and made this suite's checks: a crash, a hang, a missing summary line, an exit status or a failed count above 0 is a failed
 # check naming the file, each FAIL line of a file is one, and its SKIP lines are passed on as this suite's own SKIPs, by name and with the file's reason, so
