@@ -7998,7 +7998,7 @@ def m3q_report_checks(env: Env, R: Run, src: str = HERE) -> list:
                        timeout=180, env=dict(os.environ, PYTHONIOENCODING="utf-8"), encoding="utf-8")
     t = p.stdout
     out.append(("M3Q report: the quarantined range is named with the item, [lo, hi) in hex, the swept operand's values (y, for pow at a fixed x), the attempts and when",
-                p.returncode == 0 and "quarantined ranges (1):" in t
+                p.returncode == 0 and "quarantined ranges (1; 1 still skipped by a resume, 0 released by the floor rule):" in t
                 and re.search(r"^  pow-f32-x3f7fffff-d7043fd38-all \[0x00000000, 0x00400000\) = y from 0 up to 5\.88e-39 \(not included\), 2 attempts, at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d; none of it covered since$",
                               t, re.M) is not None, f"rc {p.returncode}: {t[t.find('quarantined ranges') - 100:][:500] if 'quarantined ranges' in t else p.stderr[-300:]}"))
     out.append(("M3Q report: the timeouts are counted by whose they were (the four of the run are the oracle's), on the line after the slices'",
