@@ -10639,7 +10639,7 @@ def plants(env: Env) -> None:
          [("card_stress_report.py", 'by = a.get("by") if isinstance(a, dict) else None', "by = None")],
          lambda env, src: scn_m3q_floor(env, src), ["M3Q report: the timeouts are counted by whose they were"]),
         ("M3Q: the stand-in's stop line is not the tool's words",
-         [("card_stress_standin.py", "'in a device call' if kind == 'devicestall' else 'in the oracle'}", "'in a device call' if kind == 'devicestall' else 'in oracle'}")],
+         [("card_stress_standin.py", "'in a device call' if kind == 'devicestall' else 'in the oracle'}", "'in the device' if kind == 'devicestall' else 'in the oracle'}")],
          lambda env, src: m3q_standin_checks(env, src), ["M3Q stand-in: its device-stall slice under TERM writes the stop line"]),
         ("M3Q: the stand-in's progress line is not the tool's words",
          [("card_stress_standin.py", 'err(f"routine-sweep progress: t=', 'err(f"routine-sweep progress t=')],
