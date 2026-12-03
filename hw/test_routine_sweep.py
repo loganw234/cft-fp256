@@ -1560,7 +1560,7 @@ def group_lines(tool, tree, work, imgs):
             check("lines: M3Q: a tool that installs the handler with signal() (System V under -std=c99) loses the stop line to the second TERM, and dies by TERM all the same: the mask is what keeps it",
                   m is None and rc == -15, f"rc {rc}, {took:.1f} s, {m.group(0) if m else None}")
     # a tool built without the handler is red where the plain one is green
-    exe = plant_tool(tree, work, "no-term-handler", [("tools/routine_sweep.c", "    signal(SIGTERM, on_term);\n    rc = run_slice(&J, lo, hi);", "    rc = run_slice(&J, lo, hi);")])
+    exe = plant_tool(tree, work, "no-term-handler", [("tools/routine_sweep.c", "        sigaction(SIGTERM, &sa, NULL);\n", "        (void)sa;\n")])
     if exe:
         rc, m, took = term_case(exe, imgs, "device:30")
         check("lines: a tool built without the SIGTERM handler leaves no stop line under the same TERM (the plain tool's is above): the handler is what writes it", m is None and rc == -15, f"rc {rc}, {m.group(0) if m else None}")
