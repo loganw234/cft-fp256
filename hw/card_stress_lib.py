@@ -516,6 +516,52 @@ ROUTINE_MARK_LINE = re.compile(r"^  MARK (rne|rtz|rdn|rup|rmm) a=0x([0-9a-f]{8})
 ROUTINE_EXACT_LINE = re.compile(r"^(\S+) (\S+): (\d+) marked on an exact lane$", M)
 ROUTINE_RULE_LINE = re.compile(r"^(\S+) (\S+): (\d+) in the rule \(must mark (\d+), band (\d+)\), (\d+) must-mark lanes not marked$", M)
 ROUTINE_TIMING_LINE = re.compile(r"^(\S+) (\S+): device (\d+\.\d{3}) s, oracle (\d+\.\d{3}) s, (\d+) lanes a call$", M)
+# Parcel M3Q (2026-12-02): the two lines the tool writes while it runs, which say what it was doing when the driver stopped it
+# (host/tools/routine_sweep.c, "what the tool was doing"); a log made before has neither, and every reader of one takes that as "no line".
+#     routine-sweep progress: t=T s: D of N encodings, device S s, oracle S s          every CFT_SWEEP_PROGRESS_S (15) seconds, between calls
+#     routine-sweep stopped by TERM: in a device call|in the oracle|between calls at t=T s: D of N encodings, device S s, oracle S s, in this phase P s
+ROUTINE_PROGRESS_LINE = re.compile(r"^routine-sweep progress: t=(\d+\.\d) s: (\d+) of (\d+) encodings, device (\d+\.\d) s, oracle (\d+\.\d) s$", M)
+ROUTINE_STOP_LINE = re.compile(r"^routine-sweep stopped by TERM: (in a device call|in the oracle|between calls) at t=(\d+\.\d) s: (\d+) of (\d+) encodings, "
+                               r"device (\d+\.\d) s, oracle (\d+\.\d) s, in this phase (\d+\.\d) s$", M)
+ATTRIBUTION_STALE_S = 60.0     # a call (or the gap between two progress lines) longer than this is a stall, not a slow slice; --attribution-stale
+
+
+def attribute_timeout(text: str, duration_s: float, stale_s: float = ATTRIBUTION_STALE_S) -> Dict[str, Any]:
+    """Whose timeout a routine-sweep slice's was, from the tool's own lines in its log and the seconds the driver let it run.
+    {'by': 'oracle' | 'card' | 'unknown', 'source': 'stop line' | 'progress line' | None, 'why': a sentence, and the line's own figures when it has one:
+    'phase', 't_s', 'done', 'of', 'device_s', 'oracle_s', 'phase_s' (the stop line's), 'age_s' (a progress line's: the seconds the tool ran on
+    after it, `duration_s` less its t)}.
+    The rule: the tool was running (its stop line, whose device call was not stuck for more than stale_s; or a progress line at most stale_s
+    old at the stop) and its oracle seconds exceed its device seconds -> 'oracle': the slice ran out of time in the oracle, and the card
+    answered every call it was asked. The same with the device seconds the larger -> 'card' (a slow card, which answers: as before); a device
+    call stuck for more than stale_s in the stop line -> 'card'; a progress line older than stale_s, or no line at all -> 'unknown' (not known
+    where it stopped, so the card's, as before). Only 'oracle' is taken out of the card's failure streak."""
+    stops = list(ROUTINE_STOP_LINE.finditer(text))
+    progs = list(ROUTINE_PROGRESS_LINE.finditer(text))
+    if stops:
+        m = stops[-1]
+        info: Dict[str, Any] = {"source": "stop line", "phase": m.group(1), "t_s": float(m.group(2)), "done": int(m.group(3)), "of": int(m.group(4)),
+                                "device_s": float(m.group(5)), "oracle_s": float(m.group(6)), "phase_s": float(m.group(7))}
+        if m.group(1) == "in a device call" and info["phase_s"] > stale_s:
+            info.update(by="card", why=f"stopped in a device call that had lasted {info['phase_s']:.1f} s (more than {stale_s:g} s: a stall)")
+            return info
+    elif progs:
+        m = progs[-1]
+        info = {"source": "progress line", "t_s": float(m.group(1)), "done": int(m.group(2)), "of": int(m.group(3)),
+                "device_s": float(m.group(4)), "oracle_s": float(m.group(5)), "age_s": round(max(0.0, duration_s - float(m.group(1))), 1)}
+        if info["age_s"] > stale_s:
+            info.update(by="unknown", why=f"the tool's last progress line was {info['age_s']:.1f} s before the stop (more than {stale_s:g} s): "
+                        f"where it stopped is not known")
+            return info
+    else:
+        return {"by": "unknown", "source": None, "why": "the log holds no line of the tool's own time (a tool from before parcel M3Q, or killed before its first)"}
+    if info["oracle_s"] > info["device_s"]:
+        info.update(by="oracle", why=f"ran out of time in the oracle: device {info['device_s']:.1f} s, oracle {info['oracle_s']:.1f} s, "
+                    f"{info['done']:,} of {info['of']:,} encodings of the slice")
+    else:
+        info.update(by="card", why=f"the device calls took the most of the time: device {info['device_s']:.1f} s, oracle {info['oracle_s']:.1f} s, "
+                    f"{info['done']:,} of {info['of']:,} encodings of the slice")
+    return info
 
 
 ROUTINE_FAMILY = ("pow", "powr", "pown", "rootn", "compound")      # routine_sweep.c's K_POW and K_NKEY: the names that have the exact family
@@ -815,6 +861,14 @@ def classify_infra(text: str) -> Optional[str]:
 # ---------------------------------------------------------------------------
 EXH = 1 << 32           # all fp32 encodings
 ATOM = 1 << 20          # slice boundaries are multiples of this
+RETRY_FLOOR = 4 * ATOM    # parcel M3Q: the smallest slice a timed-out routine slice is retried at (2^22 encodings); Driver.slice_failed
+
+
+def counts_toward_quarantine(tool: Optional[str], status: str, size: int) -> bool:
+    """Whether one failed exhaustive slice (a timeout, a no-device open or an unreadable log) of `size` encodings counts toward --quarantine-after: every failure
+    does but a routine slice's TIMEOUT above the floor, which the retry serves again smaller. The driver (Driver.slice_failed, and load_state's replay of the
+    records) and the report (which of the old quarantines a resume releases) decide by this one function."""
+    return not (tool == ROUTINE_TOOL and status == "timeout" and size > RETRY_FLOOR)
 MODES5 = ("rne", "rtz", "rdn", "rup", "rmm")
 MODES4 = ("rne", "rtz", "rdn", "rup")
 

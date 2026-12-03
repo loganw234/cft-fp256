@@ -93,10 +93,15 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
 #include <time.h>
 #ifdef _WIN32
 #  include <windows.h>
+#  include <io.h>
+#else
+#  include <unistd.h>
+#  include <poll.h>
 #endif
 
 #include <gmp.h>
@@ -165,6 +170,129 @@ static double now_s(void)
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + 1e-9 * (double)ts.tv_nsec;
 #endif
+}
+
+/* ---- what the tool was doing (parcel M3Q) ------------------------------
+ * A slice that the driver stops for want of time says nothing of why: the times are printed once, at the end. Two lines on stderr say it,
+ * and hw/card_stress_lib.py's ROUTINE_PROGRESS_LINE and ROUTINE_STOP_LINE read them (a log without either is read as before):
+ *     routine-sweep progress: t=T s: D of N encodings, device S s, oracle S s
+ *       at most every CFT_SWEEP_PROGRESS_S seconds (15 by default; 0 for none), after a call's oracle. T is the seconds since the tool
+ *       began (image loading and the device's open included), D the encodings whose oracle has finished.
+ *     routine-sweep stopped by TERM: in a device call|in the oracle|between calls at t=T s: D of N encodings, device S s, oracle S s,
+ *       in this phase P s
+ *       from a SIGTERM handler (the driver's `timeout` sends it on POSIX), which only calls write, clock_gettime, poll (the test hold only), signal and raise (all on POSIX's async-signal-safe list) and
+ *       reads the globals below: the phase and the second it began are set by the one thread that runs the slice. The seconds of the
+ *       phase in flight are added to its side's, so the split is the tool's at the stop. A device call that stays stuck shows as a
+ *       device call whose P grows. GNU timeout sends TERM twice, to the child and then, about 0.1 ms later, to its group, so on POSIX the
+ *       handler is installed with sigaction, TERM in its own mask and neither SA_RESETHAND nor SA_NODEFER: the second TERM stays pending
+ *       until the line is written, and the handler then ends the tool by the default TERM (timeout's rc 124). With glibc's signal() under
+ *       -std=c99 (System V: SA_RESETHAND|SA_NODEFER) the second TERM killed the tool before its write, and the line was lost on the card
+ *       (measured by the lead, 2026-12-03). A TERM that cannot interrupt the call (an uninterruptible wait) still prints nothing, and the
+ *       last progress line is all there is. Windows has no TERM to deliver (the driver ends the process), so there the progress line is
+ *       what a log holds. A progress line is written between calls, so a stuck call writes none: its age shows.
+ *     CFT_SWEEP_STALL=device:S or oracle:S makes the first call's device phase (or its oracle) wait S seconds: a hook for the tests of these lines.
+ *     CFT_SWEEP_TERM_HOLD=S makes the handler wait S seconds (poll, async-signal-safe) before its write, so a test can send the
+ *       second TERM while the first is being handled; off when unset, and nothing on Windows. */
+static volatile int ph_now;                /* 0 between calls, 1 a device call, 2 the oracle */
+static volatile double ph_t0;              /* now_s() when that phase began */
+static volatile uint64_t ph_done, ph_total;   /* encodings whose oracle has finished; the slice's size */
+static double t_prog_start, t_prog_last, prog_every = 15.0;
+static int stall_ph;                       /* CFT_SWEEP_STALL=device:S or oracle:S: the first call (or first call's oracle) waits S seconds, for the tests of the stop line */
+static double stall_s;
+static volatile double term_hold_s;       /* CFT_SWEEP_TERM_HOLD=S: the handler waits S seconds before it writes (tests only) */
+
+static void stall_if(int ph)               /* only where the slice stands in phase ph, once */
+{
+    double t_end;
+    if (stall_ph != ph)
+        return;
+    stall_ph = 0;
+    t_end = now_s() + stall_s;
+    while (now_s() < t_end) {
+#ifdef _WIN32
+        Sleep(20);
+#else
+        struct timespec ts = { 0, 20 * 1000 * 1000 };
+        nanosleep(&ts, NULL);
+#endif
+    }
+}
+
+static size_t sig_str(char *p, const char *s)
+{
+    size_t n = 0;
+    while (s[n]) { p[n] = s[n]; n++; }
+    return n;
+}
+
+static size_t sig_u(char *p, uint64_t v)
+{
+    char t[24];
+    size_t n = 0, k = 0;
+    do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (n) p[k++] = t[--n];
+    return k;
+}
+
+static size_t sig_s(char *p, double s)           /* seconds to a tenth, without printf */
+{
+    uint64_t ms = (uint64_t)(s * 10.0 + 0.5);
+    size_t k = sig_u(p, ms / 10);
+    p[k++] = '.';
+    p[k++] = (char)('0' + ms % 10);
+    return k;
+}
+
+static void on_term(int sig)
+{
+    char b[300];
+    size_t n = 0;
+    double t = now_s();
+    int ph = ph_now;
+    double in = ph ? t - ph_t0 : 0.0, dv = t_device, orc = t_oracle_s;
+    (void)sig;
+#ifndef _WIN32
+    if (term_hold_s > 0.0) {               /* test hook: poll is on POSIX's async-signal-safe list (nanosleep is not); a second TERM is held off by the mask, so it cannot cut this short */
+        double t_end = t + term_hold_s;
+        while (now_s() < t_end) {
+            poll(NULL, 0, 20);
+        }
+    }
+#endif
+    if (in < 0.0) in = 0.0;
+    if (ph == 1) dv += in; else if (ph == 2) orc += in;
+    n += sig_str(b + n, "routine-sweep stopped by TERM: ");
+    n += sig_str(b + n, ph == 1 ? "in a device call" : ph == 2 ? "in the oracle" : "between calls");
+    n += sig_str(b + n, " at t=");
+    n += sig_s(b + n, t - t_prog_start);
+    n += sig_str(b + n, " s: ");
+    n += sig_u(b + n, ph_done);
+    n += sig_str(b + n, " of ");
+    n += sig_u(b + n, ph_total);
+    n += sig_str(b + n, " encodings, device ");
+    n += sig_s(b + n, dv);
+    n += sig_str(b + n, " s, oracle ");
+    n += sig_s(b + n, orc);
+    n += sig_str(b + n, " s, in this phase ");
+    n += sig_s(b + n, in);
+    n += sig_str(b + n, " s\n");
+#ifdef _WIN32
+    (void)_write(2, b, (unsigned)n);
+#else
+    if (write(2, b, n) < 0) { /* nothing to do about it */ }
+#endif
+    signal(SIGTERM, SIG_DFL);
+    raise(SIGTERM);
+}
+
+static void progress_line(void)
+{
+    double t = now_s();
+    if (prog_every <= 0.0 || t - t_prog_last < prog_every)
+        return;
+    t_prog_last = t;
+    fprintf(stderr, "routine-sweep progress: t=%.1f s: %llu of %llu encodings, device %.1f s, oracle %.1f s\n", t - t_prog_start,
+            (unsigned long long)ph_done, (unsigned long long)ph_total, t_device, t_oracle_s);
 }
 
 /* ---- parsing ------------------------------------------------------- */
@@ -922,7 +1050,10 @@ static int run_call(job *J, int m, const uint32_t *A, const uint32_t *B, size_t 
     cft_status st;
     uint32_t fl = 0, bus = 0, orb = 0, marked = 0, c1 = 1;
     size_t i;
-    double t0 = now_s();
+    double t0 = now_s(), dt;
+    ph_t0 = t0;
+    ph_now = 1;
+    stall_if(1);
     memset(&ra, 0, sizeof ra);
     ra.struct_size = sizeof ra;
     ra.a = A;
@@ -937,7 +1068,9 @@ static int run_call(job *J, int m, const uint32_t *A, const uint32_t *B, size_t 
     ra.lane_flags = lfl;
     ra.lane_flags_bytes = nl;
     st = cft_program_run_ex(J->im[m].prog, &ra);
-    t_device += now_s() - t0;
+    dt = now_s() - t0;
+    ph_now = 0;                        /* before the add: a TERM between them undercounts a call, and never counts it twice */
+    t_device += dt;
     if (st != CFT_OK) {
         const char *detail = cft_last_error();
         printf("  library call failed\n");
@@ -1084,6 +1217,8 @@ static int run_slice(job *J, uint64_t lo, uint64_t hi)
             return 2;
         }
     }
+    ph_total = hi - lo;
+    ph_done = 0;
     for (i = 0; i < L; i++) {              /* the fixed operand's stream, whichever it is */
         if (J->shape == 2)
             A[i] = J->fix;
@@ -1102,6 +1237,9 @@ static int run_slice(job *J, uint64_t lo, uint64_t hi)
                 goto out;
             }
         t0 = now_s();
+        ph_t0 = t0;
+        ph_now = 2;
+        stall_if(2);
         for (i = 0; i < nl; i++) {   /* the lanes of one call */
             uint32_t a = S[i], oa, obw, ob[5], of[5];   /* a: the swept lane, which every verdict line names */
             operands(J, a, &oa, &obw);
@@ -1125,7 +1263,13 @@ static int run_slice(job *J, uint64_t lo, uint64_t hi)
             for (m = J->first; m <= J->last; m++)
                 judge(J, m, a, dep[m][i], lfl[m][i], ob[m], of[m]);
         }
-        t_oracle_s += now_s() - t0;
+        {
+            double dt = now_s() - t0;
+            ph_now = 0;
+            t_oracle_s += dt;
+        }
+        ph_done = at + nl - lo;
+        progress_line();
     }
 out:
     for (m = J->first; m <= J->last; m++) {
@@ -1438,6 +1582,7 @@ int main(int argc, char **argv)
     cft_status ost;
     const char *e;
 
+    t_prog_start = now_s();                 /* the progress lines' t is the seconds since the process began, start-up included */
     if (argc == 2 && !strcmp(argv[1], "list"))
         return cmd_list(argv[0]);
     if (argc >= 2 && !strcmp(argv[1], "oracle"))
@@ -1564,7 +1709,53 @@ int main(int argc, char **argv)
                 (unsigned long)im->ninsn, (unsigned long)im->nwords);
     }
 
+    if ((e = getenv("CFT_SWEEP_PROGRESS_S")) && *e) {
+        char *end = NULL;
+        double v = strtod(e, &end);
+        if (*end || !(v >= 0.0) || v > 86400.0) {
+            fprintf(stderr, "routine-sweep: CFT_SWEEP_PROGRESS_S is a number of seconds from 0 (no progress lines) to 86400\n");
+            cft_close(dev);
+            return 2;
+        }
+        prog_every = v;
+    }
+    if ((e = getenv("CFT_SWEEP_STALL")) && *e) {
+        char *end = NULL;
+        int ph = !strncmp(e, "device:", 7) ? 1 : !strncmp(e, "oracle:", 7) ? 2 : 0;
+        double v = ph ? strtod(e + 7, &end) : 0.0;
+        if (!ph || *end || !(v >= 0.0) || v > 86400.0) {
+            fprintf(stderr, "routine-sweep: CFT_SWEEP_STALL is device:S or oracle:S, S seconds from 0 to 86400\n");
+            cft_close(dev);
+            return 2;
+        }
+        stall_ph = ph;
+        stall_s = v;
+    }
+    if ((e = getenv("CFT_SWEEP_TERM_HOLD")) && *e) {
+        char *end = NULL;
+        double v = strtod(e, &end);
+        if (*end || !(v >= 0.0) || v > 600.0) {
+            fprintf(stderr, "routine-sweep: CFT_SWEEP_TERM_HOLD is a number of seconds from 0 to 600\n");
+            cft_close(dev);
+            return 2;
+        }
+        term_hold_s = v;
+    }
+    t_prog_last = now_s();
+#ifdef _WIN32
+    signal(SIGTERM, on_term);
+#else
+    {   /* not signal(): glibc's under -std=c99 is System V (SA_RESETHAND|SA_NODEFER), and timeout's second TERM would kill the tool before its write */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = on_term;
+        sigemptyset(&sa.sa_mask);
+        sigaddset(&sa.sa_mask, SIGTERM);
+        sigaction(SIGTERM, &sa, NULL);
+    }
+#endif
     rc = run_slice(&J, lo, hi);
+    signal(SIGTERM, SIG_DFL);
     if (rc == 2) {
         cft_close(dev);
         return 2;

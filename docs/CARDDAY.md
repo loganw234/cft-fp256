@@ -1086,7 +1086,8 @@ printf it matches.
   Coverage is **rebuilt from `metrics.jsonl` alone**: a slice is covered when its job finished
   with a verdict (a pass, or a disagreement, which is kept with its operands); a slice that timed
   out or lost the device is not covered and is run again, and one that fails to finish
-  `--quarantine-after` (2) times is moved past and recorded. `--sweep-items sqrt32-rne,...`
+  `--quarantine-after` (2) times is moved past and recorded (a routine slice that TIMED OUT only at the retry's floor, below:
+  parcel M3Q). `--sweep-items sqrt32-rne,...`
   restricts the campaign (a wave runs one job a distinct item, so one tile per item named: name
   four tile items for four tiles; a host item named is the pool's, not the card's). **With
   `--quick` the smoke's waves are those tile items** (since 2026-10-20), in the order named and the least served first, skipping any that cannot run: the
@@ -1349,7 +1350,7 @@ both" - the class-aware planner in the driver, and the coarse key, the whole hos
   the report's section by tree calls too, so the two cannot drift; a slice is under the last `run_start` before it, as
   in the report. A slice of another class stays in `metrics.jsonl` and in the report and is not counted: a resumed run
   on a tree the file has not covered plans that tree's items from the start, a tile item and a host item each by its own
-  class. The seeds, the rates, the quarantine, the disabled items and the disagreements stay the whole file's (a random
+  class. The seeds, the rates, the quarantine (a routine item's by the floor rule, below), the disabled items and the disagreements stay the whole file's (a random
   item draws operands no earlier slice drew, whatever its tree; a finding is never forgotten). A run that does not
   resume, and a resume whose file is all of this class, plan exactly as before.
 - **An old run.** A run before 2026-10-20 recorded its commit and no tree. Where the checkout the driver runs from holds
@@ -1381,7 +1382,13 @@ both" - the class-aware planner in the driver, and the coarse key, the whole hos
   coverage did not. Of the catalog's 71 exhaustive items it plans 36 tile and 31 host (the study's 18 host items and
   parcel DR3's 13; 17 before this change: the 4 never served in that file and DR3's 13).
 - **What it does not do.** A quarantined range (a slice that did not finish `--quarantine-after` times) and a disabled
-  item stay the whole file's: a resume on a new tree still skips a range that hung the card on an old one. A modified
+  item stay the whole file's, rebuilt from the records: a resume on a new tree still skips a range that hung the card on an
+  old one - for every item but a routine one's TIMEOUT. A routine item's quarantine is rebuilt by the rule of "A routine slice
+  that runs out of time" below: only a timeout AT the floor (2^22 encodings), or a no-device open or an unreadable log at any size, counts.
+  So a routine range that timed out only at a larger size (night 1201's nine: twice at full size, never at the floor) is NOT
+  skipped by a resume under this rule: it is served again, at half the size that timed out. A resumed run's status.txt counts it
+  as not quarantined, and the report says `RELEASED by the floor rule` beside it. A disabled item is the whole file's for every
+  item. A modified
   tree is one class per base hash, as the report keys it (the change itself is not recorded). The report derives an old
   run's trees as the planner does (since 2026-10-22, parcel RG; until then it kept such a run apart by its commit, and its
   class "not recorded" and the planner's derived rtl/ tree differed), so where git can say the report's class and the planner's
@@ -2628,6 +2635,72 @@ pown and rootn now have images (their instruction counts, MEASURED in the genera
 **Known limits.** The sweeps run on Linux: on Windows the tool builds and runs (the desktop's mingw64, MPFR 4.2.2) but n = -2^63 is refused by name (a 32-bit `long`). MPFR below 4.2.0 (WSL cft2204's 4.1.0) refuses powr, rootn and compound at run time (exit 3, `tfn_needs_42`): the tests' legs on them are skipped by name there and run on
 the box. `raw_tfn`'s compound branch is the text it was (mpfr_compound_si is off by one ulp for a negative n). The fast path's classification holds both operands for the two-operand routines, and the lanes where the result is exact take the slow path. An off-list mark and a wrong guess fail nothing, as for every routine item; the exact class is the tool's rule and golden's three predicates its test,
 held in both directions on the structured lists and not on every lane.
+
+### A routine slice that runs out of time (added 2026-12-02, parcel M3Q): whose timeout it was, the retry, the floor, the report
+
+**Why.** Night 1201 (2026-12-01) had nine ranges of five routine items quarantined, each a slice that timed out twice at the same `(item, lo, hi)`
+(`hw/card_stress_report.py` names them now; the figures are in docs/VALIDATION.md's M3Q entry). The slice's limit is `max(180, 3 x --sweep-slice-seconds + 120)`
+= 1,920 s, and what ran out of it was INFERRED to be the oracle (MEASURED in the one slow slice that passed: device 292.0 s, oracle 1,603.5 s). The driver took
+every timeout for the card's failure to answer (a pause, from the second an image switch, at the sixth `card_lost`), and a timeout taught the slice's size nothing:
+the retry was the same size and timed out the same way, and then the range was never served again.
+
+**The tool says what it was doing** (`host/tools/routine_sweep.c`, "what the tool was doing"). Two lines on stderr, which `hw/card_stress_lib.py`
+(`ROUTINE_PROGRESS_LINE`, `ROUTINE_STOP_LINE`) reads and a log made before them does not have:
+
+    routine-sweep progress: t=T s: D of N encodings, device S s, oracle S s       every CFT_SWEEP_PROGRESS_S (15; 0 for none) seconds, between calls
+    routine-sweep stopped by TERM: in a device call|in the oracle|between calls at t=T s: D of N encodings, device S s, oracle S s, in this phase P s
+
+The stop line comes from a SIGTERM handler that calls only `write`, `clock_gettime`, `poll` (the test hold `CFT_SWEEP_TERM_HOLD` only), `signal` and `raise` (the driver's `timeout` sends TERM on POSIX, twice: to the tool, then to its group; the handler is installed with `sigaction` with TERM masked, so the second TERM waits for the line, and the line is written under it) and adds the
+phase in flight to its side's seconds, so the split is the tool's at the stop. The progress line is for where no handler can run (Windows, where the driver ends the
+process) and for a TERM that cannot interrupt the call: its `t` counts from the process's start. `CFT_SWEEP_STALL=device:S` or `oracle:S` holds the first call in a phase
+for the tests (`hw/test_routine_sweep.py --only lines`). Nothing else of the tool changes.
+
+**The driver says whose timeout it was.** A routine sweep job that timed out keeps status `timeout` (the report, the page's reduce and the scheduler read the
+statuses); its record gains `attribution`, from `L.attribute_timeout` (`--attribution-stale`, 60 s):
+
+| the log holds | `by` | counts as the card's failure to answer |
+|---|---|---|
+| a stop line (or a progress line at most 60 s old at the stop) with the oracle's seconds the larger, and no device call in flight for more than 60 s | `oracle` | **no**: no streak, no pause, no image switch, no `card_lost`; the event `oracle_timeout` says device s, oracle s and the encodings done of the slice |
+| the same with the device's seconds the larger | `card` (slow, answering) | yes, as before |
+| a stop line `in a device call` that had lasted more than 60 s | `card` (stalled) | yes |
+| a progress line older than 60 s at the stop, or no line (an old tool, a tool killed before its first) | `unknown` | yes, as before |
+
+The record also carries `source` (`stop line` or `progress line`), the tool's `t_s`, `done`, `of`, `device_s`, `oracle_s` and, for a stop line, `phase` and `phase_s`
+(a progress line: `age_s`). The battery legs, the probe, the host pool and the other sweep tools read nothing of this and are unchanged.
+
+**The retry, the floor and the quarantine.** A routine slice that timed out is served again from the same `lo` at half the size that timed out (to a whole ATOM, 2^20),
+down to the floor 2^22 = 4 x 2^20 encodings (`L.RETRY_FLOOR`). Why half: it needs nothing but the record (not the limit, which the record does not hold), and the
+cost of a range that cannot finish is bounded: from 97 x 2^20 five halvings reach the floor. Why that floor: at the slowest oracle MEASURED on the box (32.6 k encodings a
+second) the floor is 129 s of a 1,920 s limit; a slice that cannot do 2^22 encodings in the limit is slower than 2.2 k a second, 15 times the worst measured. The
+cap is kept per item as the timed-out ranges: a later slice that overlaps one is cut to its cap, so the caps recede as the sweep leaves a slow region and the next
+slice after the retry passes is sized by `note_rate` (a pass of 20 s or more replaces the op's rate) and by the caps it still overlaps. **Only a slice AT the floor
+that fails `--quarantine-after` (2) times is quarantined**; every other failure (a no-device open, a log no parser reads) and every other tool counts as before, at any
+size. The events are `slice_retry` (the next cap) and `quarantine` (now with `lo`, `hi` and `attempts`). A resume rebuilds all of it from `metrics.jsonl`
+(`load_state` replays the records through the same `slice_failed`); there is no new state file.
+
+**What a resume does with night 1201's nine ranges.** They failed twice at full size and never at the floor, so under this rule **none of them is quarantined** and each is
+served again by itself, from its first uncovered `lo`, at half the size that timed out or less (docs/VALIDATION.md's M3Q entry lists each range's next `[lo, hi)` from the
+planner's own code over a copy of the records, no card). No flag is needed. A range that really is too slow is quarantined at the floor after six more timeouts (halved from 97 x 2^20: 48, 24, 12, 6, 4, 4 x 2^20, the last two at the floor) of
+up to 1,920 s each, in the worst case; to bound a night, name the item out with `--sweep-items`.
+
+**The report and status name it.** `status.txt`'s sweep line counts `quarantined ranges N in M item(s)`. The report's SWEEP COVERAGE has, after the slices line,
+`timeouts by whose they were: oracle a, card b, unknown c` (a record with no `attribution`, from before or of another tool, is unknown) and, when any range was
+quarantined, one line each: the item, `[lo, hi)` in hex, for a routine item the swept operand's values (pow at a fixed x sweeps y; at a fixed y, x; atan2 at a fixed x,
+y; the others x), the attempts, when, and how much of the range a slice has covered since. The header of the list says how many are still skipped by a resume and how
+many are `released by the floor rule`: a range the run quarantined by the old rule (two timeouts at one size above the floor) that a driver of this rule serves again,
+so that the report and status.txt agree on what is skipped (a range at or under the floor, or one a no-device open or an unreadable log quarantined, is still skipped).
+The page (`site/nightly.json`) does not change.
+
+**`CFT_SWEEP_STALL` and `CFT_SWEEP_TERM_HOLD` are test hooks of the tool and a night's tool never sees them.** `CFT_SWEEP_TERM_HOLD=S` (0 to 600, refused by name otherwise) makes the tool's TERM handler wait S seconds
+before it writes its stop line, for the test of a second TERM. `CFT_SWEEP_STALL`, set to `device:S` or `oracle:S` in the tool's own environment, holds the first call in that
+phase for S seconds, which is how `hw/test_routine_sweep.py --only lines` (it runs the tool directly) puts a TERM into each phase. The driver drops both from the environment of every
+sweep job and from the environment of the build step's tool runs (`routine-sweep list`, the exp smoke job and the pow job: `SWEEP_JOB_DROPS`, as `HOST_JOB_DROPS` drops the card's variables), so a
+shell that still has one set cannot make a night's slices time out in the oracle, be retried and be quarantined without a word, nor a build step hang. Only a run of the tool by hand, or a test that
+starts it itself, can set it. (The tool refuses an S over 86400 by name; the dry suite's value is `oracle:600`.) The driver starts the real routine tool in those places only.
+
+**`--sweep-job-limit S`** replaces the slice's limit by S seconds (0, the default: the rule above); it is the dry suite's way to a timeout in seconds. The dry suite
+exercises the timeout in both hosts: under WSL `timeout` sends TERM and the stand-in (`oracleslow:N`, `devicestall`) prints the tool's stop line; under Git Bash the driver
+ends the process, no handler runs, and the stand-in's progress lines are what the log holds (the stop-line checks are skipped by name there).
 
 ### The card's rates (added 2026-10-28, parcel TP): cases a second a tile by op and format, and the probe leg
 

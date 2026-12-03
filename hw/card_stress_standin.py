@@ -47,6 +47,8 @@ failure policy meets each kind of failure:
           badmarks    a marks line whose total is not the sum of its attributes
           digest      the tool's refusal of an op word whose digest is not its images', exit 2
           noimage     the tool's refusal of a missing image file, exit 2
+          oracleslow:N  (parcel M3Q) N seconds in the oracle with the tool's progress lines, then the normal verdict; a TERM prints its stop line
+          devicestall   (parcel M3Q) one progress line, then a device call that never returns; a TERM prints its stop line (see routine_pace)
     CFT_STANDIN_STATE=<dir>            where the counts are kept (required with a scenario)
     CFT_STANDIN_SOAK_RATE=<cases/s>    a soak takes cases / rate seconds (default 0: at once)
     CFT_STANDIN_TILES=<n>              tiles the identity says (default: 4 for a path with "quad")
@@ -174,9 +176,60 @@ def routine_marks(name: str, attrs, lo: int, hi: int, do: str, fixed=None):
     return []
 
 
+def routine_pace(do: str, total: int) -> None:
+    """Parcel M3Q: the lines host/tools/routine_sweep.c writes while it runs (its progress line, and its stop line from the TERM handler), word for word.
+      oracleslow:N   N seconds in the oracle (device 0.3 s, then the oracle's seconds growing, a progress line every half second), then the normal
+                     verdict; a TERM before that prints the stop line `in the oracle`, exit 143
+      devicestall    one progress line and then a device call that never returns; a TERM prints the stop line `in a device call` with the seconds
+                     it had lasted. Where no handler can run (the driver ends the process, Git Bash on Windows), the progress line is all a log has."""
+    kind, _, arg = do.partition(":")
+    t0 = time.time()
+    st = {"dev": 0.3, "orc": 0.0, "done": 0, "pstart": t0}
+
+    def stop(*_a) -> None:
+        now = time.time()
+        in_phase = now - st["pstart"]
+        dev, orc = st["dev"] + (in_phase if kind == "devicestall" else 0.0), st["orc"] + (in_phase if kind != "devicestall" else 0.0)
+        err(f"routine-sweep stopped by TERM: {'in a device call' if kind == 'devicestall' else 'in the oracle'} at t={now - t0:.1f} s: "
+            f"{st['done']} of {total} encodings, device {dev:.1f} s, oracle {orc:.1f} s, in this phase {in_phase:.1f} s")
+        os._exit(143)
+
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, stop)
+
+    def progress() -> None:
+        err(f"routine-sweep progress: t={time.time() - t0:.1f} s: {st['done']} of {total} encodings, device {st['dev']:.1f} s, oracle {st['orc']:.1f} s")
+
+    if kind == "devicestall":
+        progress()
+        state = os.environ.get("CFT_STANDIN_STATE")
+        if state:
+            with open(os.path.join(state, f"hang-soak-{os.getpid()}.pid"), "w") as fh:
+                fh.write(str(os.getpid()))
+        st["pstart"] = time.time()
+        time.sleep(10 ** 6)
+        sys.exit(0)
+    secs = float(arg or 0)
+    st["pstart"] = time.time()
+    n = 0
+    while time.time() - t0 < secs:
+        time.sleep(0.25)
+        n += 1
+        st["orc"] = time.time() - t0 - 0.3 if time.time() - t0 > 0.3 else 0.0
+        st["done"] = int(total * min(1.0, (time.time() - t0) / max(secs, 1e-9)) * 0.9)
+        st["pstart"] = time.time()
+        if n % 2 == 0:
+            progress()
+
+
 def routine_main(real, do: str) -> int:
     """A routine-sweep invocation: `list`, or `<op word> <lo> <hi> <attribute|all>` (the tool's lines, stderr then stdout)."""
     op = real[1]
+    if os.environ.get("CFT_SWEEP_STALL"):
+        # parcel M3Q, send-back 2: the real tool would hold a call for this variable's seconds; no run of the driver may hand it one (the sweep job, `list`, the build step's smoke jobs), so the stand-in
+        # refuses whichever run is handed it, and a driver that lets a stray value through goes red by name where it passes it
+        err("routine-sweep: (stand-in) CFT_SWEEP_STALL reached this run: the driver must not pass the tool's test hook on")
+        return 2
     if op == "list":
         if os.environ.get("CFT_STANDIN_NO_LIST"):          # a routine-sweep from before `list`: the usage text, exit 2 (routine_sweep.c: argc != 5)
             err(f"usage: {real[0]} <op word> <lo> <hi> <rne|rtz|rdn|rup|rmm|all>")
@@ -221,6 +274,7 @@ def routine_main(real, do: str) -> int:
     attrs = ROUTINE_ATTRS if mode == "all" else (mode,)
     imgdir = os.environ.get("CFT_SWEEP_IMAGES") or "sweep-images"
     out(f"standin: env CFT_SWEEP_IMAGES={os.environ.get('CFT_SWEEP_IMAGES', '<unset>')}")
+    out(f"standin: env CFT_SWEEP_STALL={os.environ.get('CFT_SWEEP_STALL', '<unset>')}")        # parcel M3Q: the tool's test hook, which a night's job must not inherit
     nkey = (name, m.group("t")) if m.group("n_nkey") else None
     have = nkey in ROUTINE_STANDIN_N_DIGESTS if nkey else name in ROUTINE_STANDIN_DIGESTS
     if do == "noimage" or not have:       # an n-keyed name at an n the generator does not build has no image (n = 4)
@@ -240,6 +294,8 @@ def routine_main(real, do: str) -> int:
     for a in attrs:
         ninsn, nwords = (ROUTINE_POW_SIZES if name in ("pow", "powr") else ROUTINE_EXP_SIZES)[a]
         err(f"image {name} {a}: sha256 {hashlib.sha256((name + a).encode()).hexdigest()}, {ninsn} instructions, {nwords} words")
+    if do.startswith(("oracleslow:", "devicestall")):
+        routine_pace(do, hi - lo)
     err(f"{op} {mode}: device 0.000 s, oracle 0.000 s, 16384 lanes a call")
     enc = hi - lo - (1 if do == "short" else 0)
     cases = enc * len(attrs) - (1 if do == "shortcase" else 0)
@@ -530,7 +586,7 @@ def main() -> int:
     fail = do == "fail"
     if do and do not in ("fail", "mismatch", "wrongsha", "wrongtiles", "software", "short", "shortcase", "badenc", "skipoff",
                          "nochunk", "wrongchunk", "defchunk", "marks", "offlist", "wrongguess", "manymarks", "nomarks", "badmarks",
-                         "digest", "noimage"):
+                         "digest", "noimage") and not do.startswith(("oracleslow:", "devicestall")):
         apply_misbehaviour(do, leg, xb)
 
     tiles = int(os.environ.get("CFT_STANDIN_TILES") or (4 if "quad" in (xb or "") else 1))

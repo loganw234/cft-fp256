@@ -7498,6 +7498,11 @@ def scn_routine_build(env: Env, src: str = HERE) -> list:
     c("routine build B: without --mpfr-prefix neither routine step is made, the routine tool is neither a make target nor held to ldd, no images directory is made, and the run is what it was",
       B.rc == 0 and "routine images" not in B.steps and "mpfr routine-sweep" not in B.steps and "xrt routine-sweep" not in B.steps
       and not any(n.startswith("sweep-images-") for n in os.listdir(B.out)), f"rc {B.rc}: {sorted(B.steps)[:8]}")
+    A3 = rd("routine-build-stall", ["--mpfr-prefix", pfx], {"CFT_SWEEP_STALL": "oracle:600"})
+    c("routine build stall: with CFT_SWEEP_STALL=oracle:600 in the driver's own environment the build step's tool runs (`list`, the exp smoke, the pow job) are not handed it: both routine steps pass "
+      "(the stand-in refuses any run it reaches), and so does the run",
+      (A3.steps.get("routine images") or {}).get("ok") is True and (A3.steps.get("mpfr routine-sweep") or {}).get("ok") is True and A3.rc == 0,
+      f"rc {A3.rc}: {A3.steps.get('mpfr routine-sweep')}")
     A2 = rd("routine-build-a2", ["--mpfr-prefix", pfx])
     d2 = (re.search(r"into (\S+) \(a new directory, kept\)", (A2.steps.get("routine images") or {}).get("detail", "")) or [None, ""])[1]
     c("routine build: another run starts in a directory of its own - the images directory is never the last run's (the generator refuses one that exists) and the first run's is still there",
@@ -7673,6 +7678,464 @@ def routine_makefile_checks(src: str = HERE) -> list:
       "soak-mpfr-always" in with_ and "tools/routine_sweep.c" in with_, with_)
     c("routine makefile: without MPFR=1 they do not (the rule is what it was), and the rule's sources are the same", "soak-mpfr-always" not in without and "tools/routine_sweep.c" in without, without)
     return out
+
+
+M3Q_OP = "pow-f32-x3f7fffff-d7043fd38"          # parcel M3Q's item: pow at x = 1 - 2^-24, one of the five whose ranges the box's night 1201 quarantined
+M3Q_ITEM = M3Q_OP + "-all"
+
+
+def m3q_stop(phase: str, t: float, done: int, of: int, dev: float, orc: float, inp: float) -> str:
+    """The tool's stop line (host/tools/routine_sweep.c on_term), typed here from its source, not from the library's regex."""
+    return (f"routine-sweep stopped by TERM: {phase} at t={t:.1f} s: {done} of {of} encodings, device {dev:.1f} s, oracle {orc:.1f} s, "
+            f"in this phase {inp:.1f} s\n")
+
+
+def m3q_prog(t: float, done: int, of: int, dev: float, orc: float) -> str:
+    return f"routine-sweep progress: t={t:.1f} s: {done} of {of} encodings, device {dev:.1f} s, oracle {orc:.1f} s\n"
+
+
+def m3q_attribution_checks(src: str = HERE) -> list:
+    """Parcel M3Q: whose timeout a routine slice's was, from the tool's own lines (L.attribute_timeout), the old logs read as before, and a log with
+    the new lines in it parsed to the verdict it had without them."""
+    out: list = []
+
+    def c(n, ok, d=""):
+        out.append((n, bool(ok), d))
+
+    OF = 61865984
+    with lib_from(src) as L2:
+        at = lambda text, dur=1920.0, stale=60.0: L2.attribute_timeout(text, dur, stale)                      # noqa: E731
+        pre = "soaking the DEVICE backend: x.xclbin\n" + m3q_prog(15.0, 100, OF, 5.0, 10.0)
+        a = at("")
+        c("M3Q attribution: a log with no line of the tool's time (a tool from before, or killed before its first line) is unknown, with no source and its reason",
+          (a["by"], a["source"]) == ("unknown", None) and "no line" in a["why"], str(a))
+        a = at(m3q_stop("in the oracle", 1919.0, 40000000, OF, 292.0, 1603.5, 2.1))
+        c("M3Q attribution: a stop line in the oracle with the oracle's seconds the larger is the oracle's, the split and the encodings done in its figures",
+          a["by"] == "oracle" and (a["device_s"], a["oracle_s"], a["done"], a["of"], a["source"]) == (292.0, 1603.5, 40000000, OF, "stop line"), str(a))
+        a = at(m3q_stop("in a device call", 1919.0, 40000000, OF, 292.5, 1603.5, 0.4))
+        c("M3Q attribution: a stop line in a device call that has lasted 0.4 s (a call in flight, not a stall) with the oracle's seconds the larger is the oracle's",
+          a["by"] == "oracle", str(a))
+        a = at(m3q_stop("in a device call", 1919.0, 40000000, OF, 292.0 + 90.0, 1603.5, 90.0))
+        c("M3Q attribution: a stop line in a device call that has lasted 90 s (more than the 60 s) is the card's whatever the split - a stalled device call is not the oracle's",
+          a["by"] == "card" and "stuck" not in a["why"] and "stopped in a device call" in a["why"], str(a))
+        a = at(m3q_stop("between calls", 1919.0, 40000000, OF, 1500.0, 300.0, 0.0))
+        c("M3Q attribution: a stop line with the device's seconds the larger is the card's (slow, answering: counted as before)", a["by"] == "card", str(a))
+        a = at(pre + m3q_prog(1900.0, 50000000, OF, 292.0, 1500.0), dur=1920.0)
+        c("M3Q attribution: a progress line 20 s before the stop, oracle seconds the larger, is the oracle's, and says how old it was",
+          a["by"] == "oracle" and a["source"] == "progress line" and a["age_s"] == 20.0, str(a))
+        a = at(pre + m3q_prog(1500.0, 50000000, OF, 292.0, 1200.0), dur=1920.0)
+        c("M3Q attribution: a progress line 420 s before the stop (more than the 60 s: a stall, or not known) is unknown, not the oracle's, however the split stands",
+          a["by"] == "unknown" and a["age_s"] == 420.0 and "not known" in a["why"], str(a))
+        a = at(pre + m3q_prog(1900.0, 50000000, OF, 1200.0, 300.0), dur=1920.0)
+        c("M3Q attribution: a fresh progress line with the device's seconds the larger is the card's", a["by"] == "card", str(a))
+        a = at(pre + m3q_prog(1900.0, 50000000, OF, 292.0, 1500.0) + m3q_stop("in a device call", 1919.0, 50000000, OF, 392.0, 1500.0, 100.0))
+        c("M3Q attribution: a stop line after a fresh progress line decides (the last word is the stop's)", a["by"] == "card", str(a))
+        a = at(pre + m3q_prog(1500.0, 50000000, OF, 292.0, 1200.0), dur=1920.0, stale=500.0)
+        c("M3Q attribution: the bound is the argument's (the same line with 500 s allowed is fresh and the oracle's)", a["by"] == "oracle", str(a))
+        # old logs and the fixtures: no line anywhere in them, and a log with the lines inserted is the verdict it was
+        index = fixture_index()
+        nm = "rs-exp-all-marks.txt"
+        op, lo, hi, mode = fixture_job(index, nm)
+        n = hi - lo
+        k = 5 if mode == "all" else 1
+        base = L2.parse_routine(fixture(nm), index[nm][0], op, mode, None, n * k, {"encodings": n, "per_encoding": k})
+        lines = fixture(nm).splitlines(keepends=True)
+        mixed = "".join(lines[:2] + [m3q_prog(15.0, 3, n, 0.1, 0.0), m3q_prog(30.0, 6, n, 0.2, 0.0)] + lines[2:])
+        v, why = parse_ok_in(L2, lambda: L2.parse_routine(mixed, index[nm][0], op, mode, None, n * k, {"encodings": n, "per_encoding": k}))
+        c("M3Q attribution: a real passing log with two progress lines in it parses to the verdict it had without them (counts and marks equal)",
+          v is not None and v.ok == base.ok and v.counts == base.counts and v.extra.get("marks") == base.extra.get("marks"), str(why))
+        c("M3Q attribution: and the fixtures' logs, made before the lines, are all read as having none (every rs-*.txt log: unknown, no source)",
+          all(at(fixture(f))["source"] is None for f in sorted(index) if f.startswith("rs") and f.endswith(".txt") and "manifest" not in f and "list" not in f),
+          "")
+    return out
+
+
+def m3q_write_metrics(path: str, recs: list) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        for r in recs:
+            fh.write(json.dumps(r) + "\n")
+
+
+def m3q_leg(status: str, lo: int, hi: int, item: str = M3Q_ITEM, tool: str = "routine", dur: float = 1920.0, n: int = 0) -> dict:
+    return {"type": "leg", "cycle": 1, "image": "quad", "leg": f"sweep-{item}", "kind": "sweep", "attempt": 1, "status": status, "duration_s": dur,
+            "start_epoch": 1.0e9 + n, "end_epoch": 1.0e9 + n + dur, "counts": None, "timed_out": status == "timeout",
+            "sweep": {"item": item, "tool": tool, "op": item[:-4], "mode": "all", "reach": "tile", "lo": lo, "hi": hi, "tile": 1, "jobs": 1}}
+
+
+def m3q_planner_checks(env: Env, src: str = HERE) -> list:
+    """Parcel M3Q, in the planner: the retry's sizes, the floor, the quarantine only at the floor, and a resume's rebuilding all of it from the records."""
+    out: list = []
+
+    def c(n, ok, d=""):
+        out.append((n, bool(ok), d))
+
+    pfx = fake_mpfr_prefix(os.path.join(env.tmp, "m3q-plan-pin"))
+    A, FL = 1 << 20, 4 << 20
+    with driver_from(src, ["--mpfr-prefix", pfx]) as (mod, d, L2):
+        d.items = L2.sweep_items(mpfr=True)
+        c("M3Q retry: the floor is 4 x ATOM = 2^22 encodings", L2.RETRY_FLOOR == FL == 1 << 22, str(L2.RETRY_FLOOR))
+        full = 101_711_872                                 # night 1201's first range, 97 x 2^20
+        lo = 0x30b00000
+        c("M3Q retry: a routine slice that timed out is not counted toward the quarantine above the floor, and its range is not quarantined",
+          not d.slice_failed(M3Q_ITEM, "routine", lo, lo + full, "timeout") and not d.slice_failed(M3Q_ITEM, "routine", lo, lo + full, "timeout")
+          and not d.fail_slices and not d.quarantine, str(d.fail_slices))
+        c("M3Q retry: the cap on a slice over it is half, to a whole ATOM (97 x 2^20 -> 48 x 2^20)", d.retry_cap(M3Q_ITEM, lo, 1 << 28) == 48 * A, str(d.retry_cap(M3Q_ITEM, lo, 1 << 28)))
+        c("M3Q retry: a slice that starts past the range is not cut", d.retry_cap(M3Q_ITEM, lo + full, 1 << 28) == 1 << 28)
+        c("M3Q retry: a slice that starts before it and reaches into it is cut, one that ends where it starts is not",
+          d.retry_cap(M3Q_ITEM, lo - 10 * A, 1 << 28) == 48 * A and d.retry_cap(M3Q_ITEM, lo - 10 * A, 10 * A) == 10 * A)
+        c("M3Q retry: a slice smaller than the cap keeps its size", d.retry_cap(M3Q_ITEM, lo, 5 * A) == 5 * A)
+        c("M3Q retry: another item is not cut", d.retry_cap("pow-f32-x3f800001-d7043fd38-all", lo, 1 << 28) == 1 << 28)
+        # the halving down to the floor and no further, then quarantine only after --quarantine-after failures AT the floor
+        d2 = mod.Driver(mod.parse_args(["--out", os.path.join(env.tmp, "m3q-plan-b"), "--dry-run", "--root", ROOT, "--mpfr-prefix", pfx]))
+        sizes, size, q = [], 128 * A, False
+        for _ in range(20):
+            c2 = d2.retry_cap(M3Q_ITEM, 0, size)
+            sizes.append(c2)
+            q = d2.slice_failed(M3Q_ITEM, "routine", 0, c2, "timeout")
+            if q:
+                break
+            size = c2
+        c("M3Q retry: from 128 x 2^20 each failure halves the slice down to the floor and stays there (128, 64, 32, 16, 8, 4, 4 x 2^20), and the quarantine comes at the second failure AT the floor and not before",
+          q and [x // A for x in sizes] == [128, 64, 32, 16, 8, 4, 4], str([x // A for x in sizes]))
+        c("M3Q retry: the quarantined range is the floor-sized one, counted twice", d2.fail_slices == {(M3Q_ITEM, 0, FL): 2}, str(d2.fail_slices))
+        # every other failure, and every other tool, counts as before, at any size
+        d3 = mod.Driver(mod.parse_args(["--out", os.path.join(env.tmp, "m3q-plan-c"), "--dry-run", "--root", ROOT, "--mpfr-prefix", pfx]))
+        r1 = d3.slice_failed(M3Q_ITEM, "routine", 0, 100 * A, "no_device")
+        r2 = d3.slice_failed(M3Q_ITEM, "routine", 0, 100 * A, "no_device")
+        r3 = d3.slice_failed("sqrt32-rne", "divsqrt", 0, 100 * A, "timeout")
+        r4 = d3.slice_failed("sqrt32-rne", "divsqrt", 0, 100 * A, "timeout")
+        c("M3Q retry: a no-device failure of a routine slice, and a timeout of another tool's slice, count toward the quarantine at any size (the second one quarantines), as before",
+          (r1, r2, r3, r4) == (False, True, False, True) and not d3.slow, str((r1, r2, r3, r4, d3.slow)))
+        # a resume rebuilds the caps and the counts from the records alone
+        recs = [m3q_leg("timeout", 0, full, n=0), m3q_leg("timeout", 0, full, n=2000),
+                m3q_leg("timeout", 0, 8 * A, item="pow-f32-x3f800001-d7043fd38-all", n=4000), m3q_leg("timeout", 0, FL, item="pow-f32-x3f800001-d7043fd38-all", n=6000),
+                m3q_leg("timeout", 0, FL, item="pow-f32-x3f800001-d7043fd38-all", n=8000)]
+        d4 = mod.Driver(mod.parse_args(["--out", os.path.join(env.tmp, "m3q-plan-d"), "--dry-run", "--root", ROOT, "--mpfr-prefix", pfx, "--resume", "--probe-cases", str(1 << 28)]))
+        d4.items = L2.sweep_items(mpfr=True)
+        m3q_write_metrics(d4.metrics, recs)
+        d4.load_state()
+        other = "pow-f32-x3f800001-d7043fd38-all"
+        c("M3Q resume: two timeouts of 97 x 2^20 at the same lo leave no quarantine (the old rule's), and a cap of 48 x 2^20 over their range",
+          M3Q_ITEM not in d4.quarantine and d4.retry_cap(M3Q_ITEM, 0, 1 << 28) == 48 * A, f"{d4.quarantine} {d4.retry_cap(M3Q_ITEM, 0, 1 << 28)}")
+        c("M3Q resume: an item whose records hold two timeouts at the floor has that range quarantined, from the records alone",
+          d4.quarantine.get(other) == [(0, FL)], str(d4.quarantine))
+        c("M3Q resume: the planner's next slice of that item starts past the quarantined floor-sized range, and of the first item at its lo at half the size (97 x 2^20 -> 48 x 2^20)",
+          [(j["lo"], j["hi"] - j["lo"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [other])][:1] == [(FL, FL)]
+          and [(j["lo"], j["hi"] - j["lo"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [M3Q_ITEM])][:1] == [(0, 48 * A)],
+          str([(j["lo"], j["hi"]) for j in d4.plan_wave(mod.Image("quad", "/x/quad.xclbin", 4, "u50", None), 600.0, 1, [other])]))
+    return out
+
+
+def m3q_run(env: Env, name: str, rules: list, extra: list, src: str = HERE, secs: int = 240, done=None, **kw) -> Run:
+    """A dry run of the one routine item on the quad's tiles against the stand-in, one job a wave: the first slice 2^27 encodings (--probe-cases), a job
+    that may run 4 s (--sweep-job-limit), the tool's progress older than 3 s a stall (--attribution-stale)."""
+    pfx = fake_mpfr_prefix(os.path.join(env.tmp, f"m3q-pin-{name}"))
+    args = (["--until", until(secs + 60), "--legs", "api-test", "--weights", "quad=1,single=0,deep=0", "--sweep-items", M3Q_ITEM, "--mpfr-prefix", pfx,
+             "--sweep-minutes", "quad=3,single=3,deep=3", "--sweep-slice-seconds", "2", "--min-slice-seconds", "3", "--probe-cases", str(1 << 27),
+             "--sweep-job-limit", "4", "--attribution-stale", "3", "--soak-jobs", "1"] + extra)
+    r = start_driver(env, name, args, rules, src=src, to_file=True, **kw)
+    wait_for(lambda: done(r) if done else False, secs, 0.5)         # the run is stopped when its scenario has happened (a loaded desktop takes a while to start one)
+    stop_run(r)
+    return r.finish(120)
+
+
+def m3q_slices(R: Run) -> list:
+    return sorted((x for x in R.legs(kind="sweep") if x["sweep"].get("item") == M3Q_ITEM), key=lambda x: x["start_epoch"])
+
+
+def scn_m3q_oracle(env: Env, src: str = HERE) -> list:
+    """Two slices in a row that run out of time in the oracle, the tool's lines in their logs: the driver does not call them the card's, and serves the same lo at half the size."""
+    out: list = []
+
+    def c(n, ok, d=""):
+        out.append((n, bool(ok), d))
+
+    R = m3q_run(env, "m3q-oracle", [{"leg": "soak", "op": M3Q_OP, "nth": [1, 2], "do": "oracleslow:60"}], ["--max-card-failures", "2"], src=src,
+                done=lambda r: len([x for x in m3q_slices(r) if x["status"] == "pass"]) >= 5)
+    sl = m3q_slices(R)
+    to = [x for x in sl if x["status"] == "timeout"]
+    att = [x.get("attribution") or {} for x in to]
+    c("M3Q oracle timeout: the first two slices of the run timed out, both from lo 0, the first at 2^27 encodings and the second at half (2^26), and the third from lo 0 at 2^25 passed",
+      len(to) == 2 and [(x["sweep"]["lo"], x["sweep"]["hi"] - x["sweep"]["lo"]) for x in to] == [(0, 1 << 27), (0, 1 << 26)]
+      and len(sl) >= 3 and sl[2]["status"] == "pass" and (sl[2]["sweep"]["lo"], sl[2]["sweep"]["hi"]) == (0, 1 << 25),
+      str([(x["status"], x["sweep"]["lo"], x["sweep"]["hi"]) for x in sl[:4]]))
+    c("M3Q oracle timeout: each record keeps status timeout, and its `attribution` says the oracle's, with the tool's own split (device 0.3 s, the oracle's seconds, the encodings done of the slice) and the source of it",
+      len(att) == 2 and all(a.get("by") == "oracle" and a.get("device_s") == 0.3 and a.get("oracle_s", 0) > 0.5 and 0 < a.get("done", 0) < a.get("of", 0)
+                            and a.get("source") in ("stop line", "progress line") for a in att)
+      and all(x["status"] == "timeout" and x["timed_out"] for x in to), str(att))
+    c("M3Q oracle timeout: and each record's reason says it ran out of time in the oracle, not that the card did not answer",
+      all("ran out of time in the oracle" in (x.get("reason") or "") for x in to), str([x.get("reason") for x in to]))
+    if POSIX:
+        c("M3Q oracle timeout: on POSIX the limit's TERM reached the tool's handler: its stop line, in the oracle, is the source (the progress lines alone are Windows's)",
+          all(a.get("source") == "stop line" and a.get("phase") == "in the oracle" for a in att), str(att))
+    else:
+        c("M3Q oracle timeout: where the driver ends the process (no TERM to a Windows tool) the last progress line is the source",
+          all(a.get("source") == "progress line" for a in att), str(att))
+    c("M3Q oracle timeout: neither counts toward the card's streak: no pause, no recovery, no image switch, and with --max-card-failures 2 the run did not stop as card_lost "
+      "(two timeouts counted would have)",
+      not R.events("pause") and not R.events("recover_start") and not R.events("image_switch") and (R.last("run_end") or {}).get("reason") != "card_lost" and R.rc != 3,
+      f"rc {R.rc}, {(R.last('run_end') or {}).get('reason')}, {len(R.events('pause'))} pauses")
+    ev = R.events("oracle_timeout")
+    c("M3Q oracle timeout: two oracle_timeout events say whose it was, with device s, oracle s and the encodings done of the slice, and none says `card not answering`",
+      len(ev) == 2 and all("oracle" in e["detail"] and "device 0.3 s" in e["detail"] and " of " in e["detail"] and e.get("done") and e.get("of") for e in ev)
+      and not any("card not answering" in e.get("detail", "") for e in R.recs if e.get("type") == "event"), str([e["detail"][:160] for e in ev]))
+    c("M3Q oracle timeout: two slice_retry events say the next cap, and no quarantine was recorded (the slice never failed at the floor)",
+      len(R.events("slice_retry")) == 2 and not R.events("quarantine"), str([e["detail"][:120] for e in R.events("slice_retry")]))
+    # the invariant: no slice overlapping a range that timed out is larger than half of it (the ladder recedes as the sweep leaves the region)
+    bad = [(x["sweep"]["lo"], x["sweep"]["hi"]) for x in sl if x["status"] == "pass" for t in to
+           if x["sweep"]["lo"] < t["sweep"]["hi"] and t["sweep"]["lo"] < x["sweep"]["hi"] and x["sweep"]["hi"] - x["sweep"]["lo"] > (t["sweep"]["hi"] - t["sweep"]["lo"]) // 2]
+    c("M3Q oracle timeout: every slice that passed over the timed-out range is at most half the size of the timed-out slice it overlaps", not bad and len(sl) > 3, str(bad[:3]))
+    st = open(os.path.join(R.out, "status.txt"), encoding="utf-8").read()
+    c("M3Q oracle timeout: status.txt's sweep line counts the quarantined ranges (none here)", "quarantined ranges 0 in 0 item(s)" in st, "")
+    return out
+
+
+def scn_m3q_stall(env: Env, src: str = HERE) -> list:
+    """A device call that never returns, and an old tool that writes no line, stay the card's: counted, paused for, as before; and the retry still halves."""
+    out: list = []
+
+    def c(n, ok, d=""):
+        out.append((n, bool(ok), d))
+
+    R = m3q_run(env, "m3q-stall", [{"leg": "soak", "op": M3Q_OP, "nth": [1], "do": "devicestall"}], [], src=src,
+                done=lambda r: any(x["status"] == "pass" for x in m3q_slices(r)))
+    sl = m3q_slices(R)
+    to = [x for x in sl if x["status"] == "timeout"]
+    a = (to[0].get("attribution") or {}) if to else {}
+    c("M3Q device stall: the slice whose device call never returned is a timeout the CARD's: by `card` where the stop line says a call stuck for more than the bound (POSIX), `unknown` where only "
+      "its first progress line, older than the bound, is there (Windows)",
+      len(to) == 1 and a.get("by") == ("card" if POSIX else "unknown") and a.get("source") == ("stop line" if POSIX else "progress line"), str(a))
+    pe = R.events("pause")
+    c("M3Q device stall: it paused as before (`card not answering (consecutive failure 1)`) and raised no oracle_timeout event",
+      len(pe) >= 1 and pe[0]["detail"].startswith("card not answering (consecutive failure 1)") and not R.events("oracle_timeout"), str([e["detail"] for e in pe[:2]]))
+    c("M3Q device stall: the status of the record is timeout and its reason the old words (no verdict within, signalled)",
+      bool(to) and to[0]["status"] == "timeout" and to[0]["reason"].startswith("no verdict within 4 s; signalled"), str(to[0].get("reason") if to else None))
+    c("M3Q device stall: the retry is still the same lo at half the size, 2^26, and passed",
+      len(sl) >= 2 and (sl[1]["sweep"]["lo"], sl[1]["sweep"]["hi"] - sl[1]["sweep"]["lo"]) == (0, 1 << 26) and sl[1]["status"] == "pass", str([(x["status"], x["sweep"]["lo"], x["sweep"]["hi"]) for x in sl[:3]]))
+    pids = [int(open(os.path.join(R.state, f)).read()) for f in os.listdir(R.state) if f.startswith("hang-")]
+    c("M3Q device stall: the stalled stand-in's process is gone", bool(pids) and not any(pid_alive(p) for p in pids), str(pids))
+    # a tool that wrote no line: the old `hang` (an old tool's log)
+    R2 = m3q_run(env, "m3q-noline", [{"leg": "soak", "op": M3Q_OP, "nth": [1], "do": "hang"}], [], src=src,
+                 done=lambda r: any(x["status"] == "pass" for x in m3q_slices(r)))
+    t2 = [x for x in m3q_slices(R2) if x["status"] == "timeout"]
+    a2 = (t2[0].get("attribution") or {}) if t2 else {}
+    c("M3Q no line: a slice whose tool wrote no line of its time (an old tool's log) is unknown, the card's as before: it paused, and no oracle_timeout was raised",
+      len(t2) == 1 and a2.get("by") == "unknown" and a2.get("source") is None and R2.events("pause") and not R2.events("oracle_timeout"), str(a2))
+    return out
+
+
+def scn_m3q_floor(env: Env, src: str = HERE) -> list:
+    """Timeouts at every size: the slice is halved to the floor, quarantined after two failures AT the floor, and the sweep goes on past it; other failures quarantine as before."""
+    out: list = []
+
+    def c(n, ok, d=""):
+        out.append((n, bool(ok), d))
+
+    FL = 4 << 20
+    R = m3q_run(env, "m3q-floor", [{"leg": "soak", "op": M3Q_OP, "from": 1, "to": 4, "do": "oracleslow:60"}], ["--quarantine-after", "2", "--probe-cases", str(1 << 24)], src=src,
+                done=lambda r: bool(r.events("quarantine")) and any(x["status"] == "pass" for x in m3q_slices(r)))
+    sl = m3q_slices(R)
+    to = [x for x in sl if x["status"] == "timeout"]
+    c("M3Q floor: four timeouts, all from lo 0, at 16, 8, 4 and 4 x 2^20 encodings (the floor is 4 x 2^20) and no fifth: the halving stops at the floor and two failures there end it",
+      [(x["sweep"]["lo"], (x["sweep"]["hi"] - x["sweep"]["lo"]) >> 20) for x in to] == [(0, 16), (0, 8), (0, 4), (0, 4)], str([(x["sweep"]["lo"], x["sweep"]["hi"]) for x in to]))
+    q = R.events("quarantine")
+    c("M3Q floor: one quarantine event, after the fourth timeout and not before, for [0, 2^22) with the two attempts",
+      len(q) == 1 and (q[0].get("lo"), q[0].get("hi"), q[0].get("attempts")) == (0, FL, 2) and "failed to finish 2 times" in q[0]["detail"],
+      str([(e.get("lo"), e.get("hi"), e.get("attempts")) for e in q]))
+    recs = R.recs
+    first_q = next((i for i, r in enumerate(recs) if r.get("type") == "event" and r.get("event") == "quarantine"), None)
+    nto_before = sum(1 for r in recs[:first_q] if r.get("type") == "leg" and r.get("status") == "timeout") if first_q is not None else None
+    c("M3Q floor: exactly four timeouts were recorded before the quarantine, and the run was never card_lost (oracle timeouts)", nto_before == 4 and R.rc != 3, f"{nto_before}, rc {R.rc}")
+    nxt = [x for x in sl if x["status"] == "pass"]
+    c("M3Q floor: the sweep went on past the quarantined range: the next slice that passed starts at 2^22 and nothing starts inside [0, 2^22) afterwards",
+      bool(nxt) and nxt[0]["sweep"]["lo"] == FL and not [x for x in sl[4:] if x["sweep"]["lo"] < FL], str([(x["status"], x["sweep"]["lo"], x["sweep"]["hi"]) for x in sl[:7]]))
+    st = open(os.path.join(R.out, "status.txt"), encoding="utf-8").read()
+    c("M3Q floor: status.txt's sweep line counts it: `quarantined ranges 1 in 1 item(s)`", "quarantined ranges 1 in 1 item(s)" in st, "")
+    out += m3q_report_checks(env, R, src)
+    # a no-device failure of a routine slice is quarantined at the second failure at any size, as before
+    R2 = m3q_run(env, "m3q-nodev", [{"leg": "soak", "op": M3Q_OP, "nth": [1, 2], "do": "nodevice"}], ["--quarantine-after", "2", "--max-card-failures", "9"], src=src,
+                 done=lambda r: bool(r.events("quarantine")))
+    q2 = R2.events("quarantine")
+    c("M3Q floor: two no-device failures of the same 2^27 slice quarantine it at that size, as before (the halving is for timeouts)",
+      len(q2) == 1 and (q2[0].get("lo"), q2[0].get("hi")) == (0, 1 << 27) and not R2.events("slice_retry"), str([(e.get("lo"), e.get("hi")) for e in q2]))
+    return out
+
+
+def m3q_standin_checks(env: Env, src: str = HERE) -> list:
+    """The stand-in's two lines are the tool's (the library's patterns, which group `lines` of hw/test_routine_sweep.py holds to the real tool's output): its progress lines
+    in a slow-oracle slice (both hosts), its stop line under TERM (POSIX; where no signal can be delivered the check is skipped by name)."""
+    out: list = []
+
+    def c(n, ok, d=""):
+        out.append((n, bool(ok), d))
+
+    state = os.path.join(env.tmp, "m3q-standin-state")
+    os.makedirs(state, exist_ok=True)
+    sc = os.path.join(state, "scenario.json")
+    with open(sc, "w") as fh:
+        json.dump([{"leg": "soak", "op": M3Q_OP, "nth": [1], "do": "oracleslow:2"}, {"leg": "soak", "op": M3Q_OP, "nth": [2], "do": "devicestall"}], fh)
+    e = dict(os.environ, CFT_STANDIN_STATE=state, CFT_STANDIN_SCENARIO=sc, CFT_SOAK_ARTIFACT=os.path.join(env.tmp, "x.xclbin"))
+    argv = [sys.executable, "-B", "-I", os.path.join(src, "card_stress_standin.py"), "soak", "--", os.path.join(ROOT, "host", "routine-sweep"), M3Q_OP, "0", "1048576", "all"]
+    p = subprocess.run(argv, capture_output=True, text=True, env=e, timeout=60)
+    lines = [x for x in (p.stdout + p.stderr).splitlines() if x.startswith("routine-sweep progress")]
+    with lib_from(src) as L2:
+        c("M3Q stand-in: a slow-oracle slice writes progress lines (at least three in 2 s) and each is matched whole by the library's pattern, then the verdict",
+          p.returncode == 0 and len(lines) >= 3 and all(L2.ROUTINE_PROGRESS_LINE.fullmatch(x) for x in lines) and "1048576 encodings, 0 skipped" in p.stdout,
+          f"rc {p.returncode}: {lines[:2]} {p.stderr[-200:]}")
+        if not POSIX:
+            skip("M3Q stand-in: the stop line", "Windows delivers no TERM to a process, so no handler runs (the progress line above is what a log holds there)")
+            return out
+        q = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+        time.sleep(2.0)
+        q.terminate()
+        so, se = q.communicate(timeout=30)
+        m = L2.ROUTINE_STOP_LINE.fullmatch(next((x for x in se.splitlines() if x.startswith("routine-sweep stopped")), ""))
+        c("M3Q stand-in: its device-stall slice under TERM writes the stop line, matched whole by the library's pattern, `in a device call`, exit 143",
+          m is not None and m.group(1) == "in a device call" and q.returncode == 143, f"rc {q.returncode}: {se[-200:]}")
+    return out
+
+
+def m3q_report_checks(env: Env, R: Run, src: str = HERE) -> list:
+    """The report of a run whose slice was quarantined at the floor: the range named with its values, the attempts, and each timeout's attribution."""
+    out: list = []
+    p = subprocess.run([sys.executable, "-B", "-I", os.path.join(src, "card_stress_report.py"), "--no-git", "--no-write", R.out], capture_output=True, text=True,
+                       timeout=180, env=dict(os.environ, PYTHONIOENCODING="utf-8"), encoding="utf-8")
+    t = p.stdout
+    out.append(("M3Q report: the quarantined range is named with the item, [lo, hi) in hex, the swept operand's values (y, for pow at a fixed x), the attempts and when",
+                p.returncode == 0 and "quarantined ranges (1; 1 still skipped by a resume, 0 released by the floor rule):" in t
+                and re.search(r"^  pow-f32-x3f7fffff-d7043fd38-all \[0x00000000, 0x00400000\) = y from 0 up to 5\.88e-39 \(not included\), 2 attempts, at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d; none of it covered since$",
+                              t, re.M) is not None, f"rc {p.returncode}: {t[t.find('quarantined ranges') - 100:][:500] if 'quarantined ranges' in t else p.stderr[-300:]}"))
+    out.append(("M3Q report: the timeouts are counted by whose they were (the four of the run are the oracle's), on the line after the slices'",
+                re.search(r"^timeouts by whose they were: oracle 4, card 0, unknown 0 ", t, re.M) is not None, ""))
+    return out
+
+
+def m3q_replay_checks(env: Env, src: str = HERE) -> list:
+    """Night 1201's own records (its quarantined ranges are the box's), a copy of them, with no card: the planner of this code rebuilds the retry from them. Named by CARD_STRESS_NIGHT_1201
+    (the run directory holding metrics.jsonl); skipped by name without it."""
+    d0 = os.environ.get("CARD_STRESS_NIGHT_1201")
+    if not d0 or not os.path.exists(os.path.join(d0, "metrics.jsonl")):
+        skip("M3Q replay", "CARD_STRESS_NIGHT_1201 does not name a run directory holding a metrics.jsonl (the lead's box/nightly-1201/run)")
+        return []
+    out: list = []
+    work = os.path.join(env.tmp, "m3q-replay")
+    os.makedirs(work, exist_ok=True)
+    shutil.copy(os.path.join(d0, "metrics.jsonl"), os.path.join(work, "metrics.jsonl"))           # load_state repairs a torn tail in place: a copy
+    pfx = fake_mpfr_prefix(os.path.join(env.tmp, "m3q-replay-pin"))
+    with driver_from(src, ["--mpfr-prefix", pfx]) as (mod, d, L2):
+        d.out, d.metrics = work, os.path.join(work, "metrics.jsonl")
+        d.items = L2.sweep_items(mpfr=True)
+        d.load_state()
+        full = {it.name.split("-d")[0]: it.name for it in d.items if it.tool == "routine"}
+        out.append(("M3Q replay: from night 1201's records no range is quarantined (the nine failed twice at full size and never at the floor)", not d.quarantine, str(d.quarantine)))
+        img = mod.Image("quad", "/x/quad.xclbin", 4, "u50", None)
+        want = {"pow-f32-x3f7fffff": 0x30b00000, "pow-f32-x3f800001": 0x34f00000, "powr-f32-x3f7fffff": 0x30300000, "powr-f32-x3f800001": 0x31200000,
+                "powr-f32-x7f7fffff": 0x3ed00000, "pow-f32-x3fc00000": 0x43f00000}
+        got = {}
+        for nm, lo in want.items():
+            j = d.plan_wave(img, 3600.0, 1, [full[nm]])
+            got[nm] = (j[0]["lo"], j[0]["hi"] - j[0]["lo"]) if j else None
+        out.append(("M3Q replay: each of the six items the nine ranges and pow's x = 1.5 belong to is served again from its first uncovered lo, at no more than half of the size that timed out",
+                    all(got[nm] and got[nm][0] == lo and got[nm][1] <= 101_711_872 // 2 for nm, lo in want.items()), str({k: (hex(v[0]), v[1]) for k, v in got.items() if v})))
+    return out
+
+
+def m3q_released_checks(env: Env, src: str = HERE) -> list:
+    """Send-back 1: the report of a records file holding both kinds of quarantine - a routine range that timed out twice at a size above the floor (the old rule's, which a driver
+    of the floor rule rebuilds no quarantine for: RELEASED), and three that it still holds (a routine range quarantined at the floor, a routine one a no-device open quarantined at a large
+    size, another tool's that timed out twice at a large size) - says which is which, in the header's counts and on each line."""
+    out: list = []
+    A, FL = 1 << 20, 4 << 20
+    rt, other = M3Q_ITEM, "sqrt32-rne"
+    recs = []
+    n = 0
+
+    def leg(status, lo, hi, item, tool):
+        nonlocal n
+        n += 1
+        r = m3q_leg(status, lo, hi, item=item, tool=tool, n=n * 10)
+        r["start"] = r["end"] = f"2026-12-01 10:00:{n:02d}"
+        return r
+
+    def ev(item, lo, hi, detail_only):
+        r = {"type": "event", "event": "quarantine", "ts": "2026-12-01 11:00:00", "epoch": 1.0e9 + 5000,
+             "detail": f"{item} [{lo}, {hi}) failed to finish 2 times; the sweep moves past it", "item": item}
+        if not detail_only:
+            r.update(lo=lo, hi=hi, attempts=2)
+        return r
+    for _ in range(2):
+        recs.append(leg("timeout", 0, 97 * A, rt, "routine"))                       # released: timeouts only, above the floor
+    recs.append(ev(rt, 0, 97 * A, True))                                              # (a record from before the event's fields: its detail text)
+    for _ in range(2):
+        recs.append(leg("timeout", 200 * A, 200 * A + FL, rt, "routine"))             # held: at the floor
+    recs.append(ev(rt, 200 * A, 200 * A + FL, False))
+    for _ in range(2):
+        recs.append(leg("no_device", 400 * A, 497 * A, rt, "routine"))                # held: a no-device open, at a large size
+    recs.append(ev(rt, 400 * A, 497 * A, False))
+    for st in ("timeout", "timeout", "no_device"):
+        recs.append(leg(st, 600 * A, 697 * A, rt, "routine"))                          # released: of three failed slices only the no-device one counts, and the event says 2 attempts
+    recs.append(ev(rt, 600 * A, 697 * A, False))
+    for _ in range(2):
+        recs.append(leg("timeout", 0, 97 * A, other, "divsqrt"))                       # held: another tool's timeouts
+    recs.append(ev(other, 0, 97 * A, False))
+    d = os.path.join(env.tmp, "m3q-released")
+    m3q_write_metrics(os.path.join(d, "metrics.jsonl"), recs)
+    p = subprocess.run([sys.executable, "-B", "-I", os.path.join(src, "card_stress_report.py"), "--no-git", "--no-write", d], capture_output=True, text=True,
+                       timeout=180, env=dict(os.environ, PYTHONIOENCODING="utf-8"), encoding="utf-8")
+    t = p.stdout
+    lines = [x for x in t.splitlines() if x.startswith("  ") and "failed" not in x and "[0x" in x and "attempts" in x]
+    rel = [x for x in lines if "RELEASED by the floor rule" in x]
+    out.append(("M3Q released: the header counts four quarantined ranges, three still skipped by a resume and one released by the floor rule",
+                "quarantined ranges (5; 3 still skipped by a resume, 2 released by the floor rule)" in t, f"rc {p.returncode}: {[x for x in t.splitlines() if 'quarantined ranges' in x][:2]}"))
+    out.append(("M3Q released: exactly two lines say RELEASED: the routine range that timed out twice above the floor (its event has no fields, read by its detail text) and the mixed one "
+                "(two timeouts above the floor and a no-device open: the driver counts one failure, so it quarantines nothing, and the report agrees)",
+                len(rel) == 2 and any("[0x00000000, 0x06100000)" in x for x in rel) and any("[0x25800000, 0x2b900000)" in x for x in rel), str(rel)))
+    out.append(("M3Q released: the floor-sized range, the one two no-device opens quarantined and the other tool's carry no RELEASED, five lines in all",
+                len(lines) == 5 and not [x for x in lines if "RELEASED" in x and ("0x0c800000" in x or "0x19000000" in x)] and sum("RELEASED" in x for x in lines) == 2, str(lines)))
+    return out
+
+
+def m3q_stall_drop_checks(env: Env, src: str = HERE) -> list:
+    """Send-back 1: a CFT_SWEEP_STALL in the driver's own environment does not reach a routine job (the stand-in prints the variable as its job was handed it)."""
+    out: list = []
+    R = m3q_run(env, "m3q-stalldrop", [], [], src=src, extra_env={"CFT_SWEEP_STALL": "oracle:600"},
+                done=lambda r: any(x["status"] == "pass" for x in m3q_slices(r)))
+    sl = [x for x in m3q_slices(R) if x["status"] == "pass"]
+    txt = log_text(R, sl[0]) if sl else ""
+    out.append(("M3Q stall drop: with CFT_SWEEP_STALL=oracle:600 in the driver's environment the first routine slice passed, and its job was handed the variable unset",
+                bool(sl) and "standin: env CFT_SWEEP_STALL=<unset>" in txt and "oracle:600" not in txt, txt[:300]))
+    return out
+
+
+def m3q_term_hold_drop_checks(env: Env, src: str = HERE) -> list:
+    """Send-back 3: a CFT_SWEEP_TERM_HOLD (and a CFT_SWEEP_STALL) in the driver's own environment does not reach what Driver.spawn starts with the sweep jobs' drop list: the real spawn
+    is called, with a child that prints the two variables as it was handed them."""
+    code = """import sys, os, tempfile
+sys.path.insert(0, sys.argv[1])
+import card_stress as C
+class D:
+    children = {}
+    def wrap(self, argv, t):
+        return list(argv)
+d = tempfile.mkdtemp()
+lg = os.path.join(d, "l")
+os.environ["CFT_SWEEP_TERM_HOLD"] = "3"
+os.environ["CFT_SWEEP_STALL"] = "oracle:600"
+child = "import os; print('hold=' + os.environ.get('CFT_SWEEP_TERM_HOLD', '<unset>') + ' stall=' + os.environ.get('CFT_SWEEP_STALL', '<unset>'))"
+p, f, full = C.Driver.spawn(D(), [sys.executable, "-c", child], {}, lg, d, 30, drop=C.SWEEP_JOB_DROPS)
+p.wait()
+f.close()
+print(open(lg).read().strip())
+"""
+    q = subprocess.run([sys.executable, "-B", "-I", "-c", code, src], capture_output=True, text=True, timeout=120, cwd=ROOT)
+    return [("M3Q term hold drop: with CFT_SWEEP_TERM_HOLD=3 and CFT_SWEEP_STALL=oracle:600 in the driver's environment, a job spawned with SWEEP_JOB_DROPS is handed both unset",
+             q.returncode == 0 and q.stdout.strip().endswith("hold=<unset> stall=<unset>"), (q.stdout + q.stderr)[-300:])]
+
+
+def scn_m3q(env: Env, src: str = HERE) -> list:
+    return (m3q_attribution_checks(src) + m3q_planner_checks(env, src) + m3q_standin_checks(env, src) + scn_m3q_oracle(env, src) + scn_m3q_stall(env, src)
+            + scn_m3q_floor(env, src) + m3q_released_checks(env, src) + m3q_stall_drop_checks(env, src) + m3q_term_hold_drop_checks(env, src) + m3q_replay_checks(env, src))
 
 
 def group_routine(env: Env, src: str = HERE) -> list:
@@ -10237,6 +10700,63 @@ def plants(env: Env) -> None:
         ("M3X2: a pow claim forgets that it is not the whole space of pairs",
          [("card_stress_lib.py", '                 f"not the whole space of (x, y) pairs")\n    elif fixed[0] == "y":', '                 f"")\n    elif fixed[0] == "y":')],
          lambda env, src: routine_catalog_checks(src), ["routine catalog: a pow or powr claim says"]),
+        # -- parcel M3Q (2026-12-02): whose timeout a routine slice's was, the retry at half the size down to the floor, the quarantine only at the floor; CARD_STRESS_PLANT='M3Q: ' runs just these
+        ("M3Q: a slice that ran out of time in the oracle is counted as the card's failure to answer",
+         [("card_stress.py", '(r.get("attribution") or {}).get("by") != "oracle"]', 'True]')],
+         lambda env, src: scn_m3q_oracle(env, src), ["M3Q oracle timeout: neither counts toward the card's streak"]),
+        ("M3Q: a device call stuck for a minute is called the oracle's",
+         [("card_stress_lib.py", 'if m.group(1) == "in a device call" and info["phase_s"] > stale_s:', "if False:")],
+         lambda env, src: m3q_attribution_checks(src), ["M3Q attribution: a stop line in a device call that has lasted 90 s"]),
+        ("M3Q: a progress line of any age is believed (a stall before the stop reads as the oracle's)",
+         [("card_stress_lib.py", 'if info["age_s"] > stale_s:', "if False:")],
+         lambda env, src: m3q_attribution_checks(src), ["M3Q attribution: a progress line 420 s before the stop"]),
+        ("M3Q: the retry is the size that timed out, not half of it",
+         [("card_stress.py", "max(L.RETRY_FLOOR, size // 2 // L.ATOM * L.ATOM)", "max(L.RETRY_FLOOR, size)")],
+         lambda env, src: m3q_planner_checks(env, src), ["M3Q retry: the cap on a slice over it is half"]),
+        ("M3Q: the halving has no floor",
+         [("card_stress.py", "max(L.RETRY_FLOOR, size // 2 // L.ATOM * L.ATOM)", "max(L.ATOM, size // 2 // L.ATOM * L.ATOM)")],
+         lambda env, src: m3q_planner_checks(env, src), ["M3Q retry: from 128 x 2^20 each failure halves the slice down to the floor"]),
+        ("M3Q: a timeout above the floor counts toward the quarantine",
+         [("card_stress.py", "        if not L.counts_toward_quarantine(tool, status, size):\n            return False\n", "        if False:\n            return False\n")],
+         lambda env, src: m3q_planner_checks(env, src), ["M3Q retry: a routine slice that timed out is not counted toward the quarantine above the floor"]),
+        ("M3Q: a resume counts the timeouts as before and rebuilds no cap",
+         [("card_stress.py", '                        self.slice_failed(sw["item"], sw.get("tool"), int(sw["lo"]), int(sw["hi"]), r["status"])\n',
+           '                        k = (sw["item"], int(sw["lo"]), int(sw["hi"]))\n                        self.fail_slices[k] = self.fail_slices.get(k, 0) + 1\n')],
+         lambda env, src: m3q_planner_checks(env, src), ["M3Q resume: two timeouts of 97 x 2^20 at the same lo leave no quarantine"]),
+        ("M3Q: the planner does not cut a slice over a range that timed out",
+         [("card_stress.py", "units = self.retry_cap(it.name, lo, units)", "units = units")],
+         lambda env, src: m3q_planner_checks(env, src), ["M3Q resume: the planner's next slice of that item starts past the quarantined floor-sized range"]),
+        ("M3Q: status.txt's sweep line does not count the quarantined ranges",
+         [("card_stress.py", "quarantined ranges {nq} in {nqi} item(s);", "quarantined ranges 0 in 0 item(s);")],
+         lambda env, src: scn_m3q_floor(env, src), ["M3Q floor: status.txt's sweep line counts it"]),
+        ("M3Q: the report names no quarantined range",
+         [("card_stress_report.py", '"timeouts": timeouts, "quarantined": _quarantined(objs, intervals),', '"timeouts": timeouts, "quarantined": [],')],
+         lambda env, src: scn_m3q_floor(env, src), ["M3Q report: the quarantined range is named"]),
+        ("M3Q: the report counts every timeout as unknown",
+         [("card_stress_report.py", 'by = a.get("by") if isinstance(a, dict) else None', "by = None")],
+         lambda env, src: scn_m3q_floor(env, src), ["M3Q report: the timeouts are counted by whose they were"]),
+        ("M3Q: a CFT_SWEEP_STALL in the driver's environment reaches a routine job",
+         [("card_stress.py", 'proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"], drop=SWEEP_JOB_DROPS)', 'proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"])')],
+         lambda env, src: m3q_stall_drop_checks(env, src), ["M3Q stall drop: with CFT_SWEEP_STALL=oracle:600"]),
+        ("M3Q: a CFT_SWEEP_TERM_HOLD in the driver's environment reaches a sweep job",
+         [("card_stress.py", 'SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL", "CFT_SWEEP_TERM_HOLD")', 'SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL",)')],
+         lambda env, src: m3q_term_hold_drop_checks(env, src), ["M3Q term hold drop: with CFT_SWEEP_TERM_HOLD=3"]),
+        ("M3Q: the build step's tool runs are handed a CFT_SWEEP_STALL from the driver's environment",
+         [("card_stress.py", "if k2 not in HOST_JOB_DROPS + SWEEP_JOB_DROPS}", "if k2 not in HOST_JOB_DROPS}")],
+         lambda env, src: scn_routine_build(env, src), ["routine build stall: with CFT_SWEEP_STALL=oracle:600"]),
+        ("M3Q: the report decides `released` by the set of statuses, not by the driver's rule",
+         [("card_stress_report.py", '"released": counting < (n if n else 2)})',
+           '"released": {st for _t, st in fails.get((item, lo, hi), [])} == {"timeout"} and hi - lo > 4 * (1 << 20)})')],
+         lambda env, src: m3q_released_checks(env, src), ["M3Q released: exactly two lines say RELEASED"]),
+        ("M3Q: the report holds a range the floor rule released as still quarantined",
+         [("card_stress_report.py", '"released": counting < (n if n else 2)})', '"released": False})')],
+         lambda env, src: m3q_released_checks(env, src), ["M3Q released: the header counts four quarantined ranges"]),
+        ("M3Q: the stand-in's stop line is not the tool's words",
+         [("card_stress_standin.py", "'in a device call' if kind == 'devicestall' else 'in the oracle'}", "'in the device' if kind == 'devicestall' else 'in the oracle'}")],
+         lambda env, src: m3q_standin_checks(env, src), ["M3Q stand-in: its device-stall slice under TERM writes the stop line"]),
+        ("M3Q: the stand-in's progress line is not the tool's words",
+         [("card_stress_standin.py", 'err(f"routine-sweep progress: t=', 'err(f"routine-sweep progress t=')],
+         lambda env, src: m3q_standin_checks(env, src), ["M3Q stand-in: a slow-oracle slice writes progress lines"]),
         # -- parcel M3NR (2026-11-26): the n-keyed rows of ROUTINE_N_DIGESTS (14 then, 21 since parcel M3CR); CARD_STRESS_PLANT='M3NR: ' runs just these, 'M3CR: ' parcel M3CR's
         ("M3NR: a row's digest is not the generator's (pown at n = 3, one digit)",
          [("card_stress_lib.py", '("pown", 3): "70850195"', '("pown", 3): "70850194"')],
@@ -10979,7 +11499,7 @@ def main() -> int:
                                       ("trees", scn_trees, False),
                                       ("items", group_items, False), ("chunk", group_chunk, False),
                                       ("records", group_records, False), ("notes", group_notes, False),
-                                      ("resume", group_resume, False), ("wide", group_wide, False), ("routine", group_routine, False), ("probe", group_probe, False),
+                                      ("resume", group_resume, False), ("wide", group_wide, False), ("routine", group_routine, False), ("slowslice", scn_m3q, False), ("probe", group_probe, False),
                                       ("testfiles", group_testfiles, False)):
             if not want(gname):
                 continue

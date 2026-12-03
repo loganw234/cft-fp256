@@ -138,6 +138,7 @@ import math
 import os
 import re
 import statistics
+import struct
 import subprocess
 import sys
 import time
@@ -149,7 +150,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)            # python -I does not put the script's directory there
 from card_stress_lib import (CPU, DEFAULT_BATCH, EXH, GIT_HASH, HOST, OP_FORMAT, TILE, cadence_reason, covered, first_gap, is_hbm_temperature,  # noqa: E402
-                             iso, manifest_brief, merge_intervals, no_reading, read_records, reach_of, record_batch, resolve_tree,
+                             counts_toward_quarantine, iso, manifest_brief, merge_intervals, no_reading, read_records, reach_of, record_batch, resolve_tree,
                              run_classes, slice_reach, sweep_coverage, sweep_items, tree_key)
 
 # What the catalog says of each item: the space its coverage is counted over (2^32 encodings for the fp32-operand items, the
@@ -836,6 +837,53 @@ def _sweep_defect(r: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+_QUARANTINE_DETAIL = re.compile(r"^(\S+) \[(\d+), (\d+)\) failed to finish (\d+) times")
+_SWEPT_OPERAND = ((re.compile(r"^(?:pow|powr)-f32-x"), "y"), (re.compile(r"^(?:pow|powr)-f32-y"), "x"), (re.compile(r"^atan2-f32-x"), "y"),
+                  (re.compile(r"^(?:exp|exp2|expm1|log|log2|log1p|sin|cos|tan|atan|asin|acos|pown|rootn|compound)-f32"), "x"))
+
+
+def _operand_text(item: str, lo: int, hi: int) -> Optional[str]:
+    """The values of the operand a routine item's slice sweeps, over [lo, hi): which operand (pow at a fixed x sweeps y, at a fixed y sweeps x, atan2 at a fixed
+    x sweeps y) and the fp32 values its first and its bound encodings stand for, from the item's name; None for an item that is not a routine one."""
+    swept = next((w for rx, w in _SWEPT_OPERAND if rx.match(item)), None)
+    if swept is None or not 0 <= lo < hi <= EXH:
+        return None
+
+    def val(b: int) -> str:
+        return "the end of the encodings" if b >= EXH else f"{struct.unpack('<f', struct.pack('<I', b))[0]:.3g}"
+    return f"{swept} from {val(lo)} up to {val(hi)} (not included)"
+
+
+def _quarantined(objs: List[Dict[str, Any]], intervals: Dict[str, List[Tuple[int, int]]]) -> List[Dict[str, Any]]:
+    """Every range the driver moved past ('quarantine' events; parcel M3Q), by the event's own fields or, in a record from before them, by its detail text:
+    the item, [lo, hi), the attempts, when, the operand's values for a routine item, and how many of its encodings a slice has covered since.
+    `released` (send-back 1 and 2): a range the run quarantined by the rule of before the retry, which a driver of this rule does not quarantine from the
+    records: the failed slices at it that count (counts_toward_quarantine, the driver's own function) are fewer than the event's attempts (2 where it has none),
+    so status.txt counts it as not quarantined and a resume serves it again. The report says so, to agree with it; a range at or under the floor, one a
+    no-device open or an unreadable log quarantined, or another tool's, is held still. A mix (two timeouts above the floor and a no-device open) counts the one."""
+    fails: Dict[Tuple[str, int, int], List[Tuple[Any, str]]] = {}          # (item, lo, hi): (tool, status) of each failed slice at it
+    for r in objs:
+        sw = r.get("sweep")
+        if r.get("type") == "leg" and r.get("kind") == "sweep" and isinstance(sw, dict) and r.get("status") in ("timeout", "no_device", "parse_error")                 and _int(sw.get("lo")) is not None and _int(sw.get("hi")) is not None:
+            fails.setdefault((str(sw.get("item")), _int(sw.get("lo")), _int(sw.get("hi"))), []).append((sw.get("tool"), r["status"]))
+    out = []
+    for r in objs:
+        if r.get("type") != "event" or r.get("event") != "quarantine":
+            continue
+        item, lo, hi, n = _str(r.get("item")), _int(r.get("lo")), _int(r.get("hi")), _int(r.get("attempts"))
+        m = _QUARANTINE_DETAIL.match(_str(r.get("detail")) or "")
+        if m:
+            item = item or m.group(1)
+            lo, hi, n = (lo if lo is not None else int(m.group(2))), (hi if hi is not None else int(m.group(3))), (n if n is not None else int(m.group(4)))
+        if not item or lo is None or hi is None or not lo < hi:
+            continue
+        since = sum(max(0, min(b, hi) - max(a, lo)) for a, b in merge_intervals(intervals.get(item, [])))
+        counting = sum(1 for tool, st in fails.get((item, lo, hi), []) if counts_toward_quarantine(tool, st, hi - lo))
+        out.append({"item": item, "lo": lo, "hi": hi, "attempts": n, "when": _when(r.get("ts"), r.get("epoch")), "operand": _operand_text(item, lo, hi),
+                    "covered_since": since, "released": counting < (n if n else 2)})
+    return out
+
+
 def _sweep(objs: List[Dict[str, Any]], views: List[Dict[str, Any]]) -> Dict[str, Any]:
     sviews = [v for v in views if v["kind"] == "sweep"]
     malformed, bad_ids = [], set()
@@ -880,6 +928,13 @@ def _sweep(objs: List[Dict[str, Any]], views: List[Dict[str, Any]]) -> Dict[str,
             seen_reach[item] = rch if rch in (TILE, HOST) else reach_of(sw.get("op"))
             seen_op[item] = sw.get("op")
             seen_sw[item] = sw
+    # parcel M3Q: whose each sweep timeout was (its record's `attribution.by`: oracle, card or unknown; a record with none, from before it or of another tool's slice, is unknown)
+    timeouts = {"oracle": 0, "card": 0, "unknown": 0}
+    for v in sviews:
+        if v["status"] == "timeout":
+            a = v["r"].get("attribution")
+            by = a.get("by") if isinstance(a, dict) else None
+            timeouts[by if by in ("oracle", "card") else "unknown"] += 1
     nc = {k: not_completed.get(k, 0) for k in ("timeout", "no_device", "parse_error")}
     for k, n in not_completed.items():
         if k not in nc:
@@ -940,6 +995,7 @@ def _sweep(objs: List[Dict[str, Any]], views: List[Dict[str, Any]]) -> Dict[str,
         "routine": _routine(sviews, bad_ids),
         "random_by_reach": rnd_reach,
         "completed": completed, "failed": failed_slices, "not_completed": nc, "skipped": skipped,
+        "timeouts": timeouts, "quarantined": _quarantined(objs, intervals),
         "outside_coverage": completed - sum(served.values()), "malformed": malformed,
         "disagreements": [{"item": d["item"], "image": d["image"], "start": d["start"], "sweep": d["sweep"],
                            "counts": d["counts"], "lines": [str(x) for x in d["lines"]], "log": d["log"]}
@@ -2032,6 +2088,22 @@ def _r_sweep(S: Dict[str, Any]) -> List[str]:
     nc = ", ".join(f"{k} {n}" for k, n in W["not_completed"].items())
     L.append(f"slices: {W['completed']} completed (pass {W['completed'] - W['failed']}, fail {W['failed']}); "
              f"did not complete: {nc}; skipped {W['skipped']}")
+    to = W.get("timeouts") or {}
+    if sum(to.values()):
+        L.append(f"timeouts by whose they were: oracle {to.get('oracle', 0)}, card {to.get('card', 0)}, unknown {to.get('unknown', 0)} "
+                 f"(a routine slice's own lines say; `unknown` is a log with none, or a stall of more than a minute before the stop, and counts as the card's, as does `card`; "
+                 f"`oracle` is the slice that ran out of time in the oracle while the card answered, and does not)")
+    qs = W.get("quarantined") or []
+    if qs:
+        rel = sum(1 for q in qs if q.get("released"))
+        L.append(f"quarantined ranges ({len(qs)}; {len(qs) - rel} still skipped by a resume, {rel} released by the floor rule): a slice that failed to finish "
+                 f"the number of times in a row the run allows, which the driver moved past:")
+        for q in qs:
+            L.append(f"  {q['item']} {_hex_range(q['lo'], q['hi'])}" + (f" = {q['operand']}" if q.get("operand") else "")
+                     + f", {_g(q['attempts'])} attempts, at {q['when'] or '-'}; "
+                     + (f"{q['covered_since']:,} of its {q['hi'] - q['lo']:,} encodings covered since" if q["covered_since"] else "none of it covered since")
+                     + ("; RELEASED by the floor rule (parcel M3Q): it timed out only above the floor, so a resume rebuilds no quarantine for it and serves it again "
+                        "at half the size that timed out" if q.get("released") else ""))
     if W.get("batches"):
         # only when the run used the chunked tools (--sweep-chunk): the BATCH each slice's tool ran at, which is the number of
         # operands a flag word was compared over (the tools compare flags per batch: docs/CARDDAY.md, "The soak at a larger pass size")
