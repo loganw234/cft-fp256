@@ -1475,13 +1475,15 @@ def group_rate(tool, names, lanes):
             print(f"    {n:6s} no timing line: {why}")
 
 
-def term_case(exe: str, imgs: str, stall: str, after: float = 1.5, sig: str = "TERM"):
+def term_case(exe: str, imgs: str, stall: str, after: float = 1.5, sig: str = "TERM", hold: str = "", second: float = 0.0):
     """Run a slice with the tool held in a phase (CFT_SWEEP_STALL), signal it after `after` seconds, and return (rc, the stop line's match or None, how long it took to end):
     the tool's stderr is read to its `image` line first, so the signal reaches the slice and not the start-up."""
     import signal as _sig
     e = dict(os.environ)
     e.pop("CFT_SOAK_ARTIFACT", None)
     e.update(CFT_SWEEP_IMAGES=imgs, CFT_SWEEP_STALL=stall, CFT_SWEEP_PROGRESS_S="0.2", CFT_SWEEP_LANES="64")
+    if hold:
+        e["CFT_SWEEP_TERM_HOLD"] = hold
     p = subprocess.Popen([exe, "exp-f32", "0x3f800000", "0x3f800100", "rne"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
     first = p.stderr.readline()
     t_start = time.time()
@@ -1491,6 +1493,12 @@ def term_case(exe: str, imgs: str, stall: str, after: float = 1.5, sig: str = "T
     time.sleep(after)
     t_sig = time.time()
     p.send_signal(getattr(_sig, "SIG" + sig))
+    if second:
+        time.sleep(second)                     # a second TERM while the handler is held (GNU timeout sends two, 0.1 ms apart)
+        try:
+            p.send_signal(getattr(_sig, "SIG" + sig))
+        except OSError:
+            pass
     try:
         p.wait(timeout=20)
     except subprocess.TimeoutExpired:
@@ -1535,6 +1543,22 @@ def group_lines(tool, tree, work, imgs):
           m is not None and int(m.group(3)) == 0 and int(m.group(4)) == 256, m.group(0) if m else "")
     rc, m, took = term_case(tool.path, imgs, "device:30", sig="KILL")
     check("lines: CONTROL - SIGKILL, which no handler can catch, leaves no stop line (so the check above can fail), and ends the tool with -9", m is None and rc == -9, f"rc {rc}, {m.group(0) if m else None}")
+    # M3Q send-back 3: a second TERM while the first is being handled. CFT_SWEEP_TERM_HOLD=3 keeps the handler waiting 3 s before its write, and the second
+    # TERM is sent 0.3 s after the first: the tool is inside the handler for 2.7 s more, whatever the machine's timing, so the second TERM arrives there
+    # always. With signal()'s System V installation (SA_RESETHAND|SA_NODEFER) it kills the tool before the write; with the mask it waits for it.
+    if sys.platform == "win32":
+        skip("lines: a second TERM", "Windows has no TERM to deliver")
+    else:
+        rc, m, took = term_case(tool.path, imgs, "device:30", hold="3", second=0.3)
+        check("lines: M3Q: a second TERM 0.3 s into a handler held 3 s (GNU timeout sends two) still gets the stop line written, and the tool ends by TERM (-15), after the hold",
+              m is not None and m.group(1) == "in a device call" and rc == -15 and 2.0 <= took <= 8.0, f"rc {rc}, {took:.1f} s, {m.group(0) if m else None}")
+        rc, m, took = term_case(tool.path, imgs, "device:30", hold="3")
+        check("lines: M3Q: CONTROL - one TERM into the same hold writes the line after the hold (so the hold is what the check above waits in)", m is not None and rc == -15 and took >= 2.5, f"rc {rc}, {took:.1f} s")
+        exe = plant_tool(tree, work, "term-signal-install", [("tools/routine_sweep.c", "sigaction(SIGTERM, &sa, NULL);", "signal(SIGTERM, on_term);")])
+        if exe:
+            rc, m, took = term_case(exe, imgs, "device:30", hold="3", second=0.3)
+            check("lines: M3Q: a tool that installs the handler with signal() (System V under -std=c99) loses the stop line to the second TERM, and dies by TERM all the same: the mask is what keeps it",
+                  m is None and rc == -15, f"rc {rc}, {took:.1f} s, {m.group(0) if m else None}")
     # a tool built without the handler is red where the plain one is green
     exe = plant_tool(tree, work, "no-term-handler", [("tools/routine_sweep.c", "    signal(SIGTERM, on_term);\n    rc = run_slice(&J, lo, hi);", "    rc = run_slice(&J, lo, hi);")])
     if exe:
