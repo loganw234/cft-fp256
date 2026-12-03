@@ -1735,8 +1735,7 @@ int main(int argc, char **argv)
         char *end = NULL;
         double v = strtod(e, &end);
         if (*end || !(v >= 0.0) || v > 600.0) {
-            fprintf(stderr, "routine-sweep: CFT_SWEEP_TERM_HOLD is a number of seconds from 0 to 600
-");
+            fprintf(stderr, "routine-sweep: CFT_SWEEP_TERM_HOLD is a number of seconds from 0 to 600\n");
             cft_close(dev);
             return 2;
         }
