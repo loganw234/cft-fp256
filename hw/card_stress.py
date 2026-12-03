@@ -218,7 +218,8 @@ QUICK_HOST_ITEMS = ("nextup32", "conv32to64-all", "rem32")
 HOST_JOB_DROPS = ("CFT_SOAK_ARTIFACT", "CFT_XRT_TILES")
 # What no sweep job of this driver may inherit (parcel M3Q, send-back 1): routine-sweep's test hook, which holds the first call in a phase for S seconds
 # (`oracle:S` would make every slice a timeout of the oracle's, retried and quarantined without a word). A shell that still has it set cannot reach a night's tool.
-SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL",)
+# CFT_SWEEP_TERM_HOLD (send-back 3) is the same kind: it makes the tool's TERM handler wait S seconds before it writes its stop line.
+SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL", "CFT_SWEEP_TERM_HOLD")
 # The image of a record that is of the run, not of an image: a wide item refused for want of --mpfr-prefix (Driver.refuse_wide)
 NO_IMAGE = "-"
 

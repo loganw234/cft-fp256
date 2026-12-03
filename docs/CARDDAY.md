@@ -2650,7 +2650,7 @@ the retry was the same size and timed out the same way, and then the range was n
     routine-sweep progress: t=T s: D of N encodings, device S s, oracle S s       every CFT_SWEEP_PROGRESS_S (15; 0 for none) seconds, between calls
     routine-sweep stopped by TERM: in a device call|in the oracle|between calls at t=T s: D of N encodings, device S s, oracle S s, in this phase P s
 
-The stop line comes from a SIGTERM handler that calls only `write`, `clock_gettime`, `signal` and `raise` (the driver's `timeout` sends TERM on POSIX) and adds the
+The stop line comes from a SIGTERM handler that calls only `write`, `clock_gettime`, `nanosleep` (the test hold `CFT_SWEEP_TERM_HOLD` only), `signal` and `raise` (the driver's `timeout` sends TERM on POSIX, twice: to the tool, then to its group; the handler is installed with `sigaction` with TERM masked, so the second TERM waits for the line, and the line is written under it) and adds the
 phase in flight to its side's seconds, so the split is the tool's at the stop. The progress line is for where no handler can run (Windows, where the driver ends the
 process) and for a TERM that cannot interrupt the call: its `t` counts from the process's start. `CFT_SWEEP_STALL=device:S` or `oracle:S` holds the first call in a phase
 for the tests (`hw/test_routine_sweep.py --only lines`). Nothing else of the tool changes.
@@ -2691,10 +2691,11 @@ many are `released by the floor rule`: a range the run quarantined by the old ru
 so that the report and status.txt agree on what is skipped (a range at or under the floor, or one a no-device open or an unreadable log quarantined, is still skipped).
 The page (`site/nightly.json`) does not change.
 
-**`CFT_SWEEP_STALL` is a test hook of the tool and a night's tool never sees it.** Set to `device:S` or `oracle:S` in the tool's own environment it holds the first call in that
-phase for S seconds, which is how `hw/test_routine_sweep.py --only lines` (it runs the tool directly) puts a TERM into each phase. The driver drops it from the environment of every
+**`CFT_SWEEP_STALL` and `CFT_SWEEP_TERM_HOLD` are test hooks of the tool and a night's tool never sees them.** `CFT_SWEEP_TERM_HOLD=S` (0 to 600, refused by name otherwise) makes the tool's TERM handler wait S seconds
+before it writes its stop line, for the test of a second TERM. `CFT_SWEEP_STALL`, set to `device:S` or `oracle:S` in the tool's own environment, holds the first call in that
+phase for S seconds, which is how `hw/test_routine_sweep.py --only lines` (it runs the tool directly) puts a TERM into each phase. The driver drops both from the environment of every
 sweep job and from the environment of the build step's tool runs (`routine-sweep list`, the exp smoke job and the pow job: `SWEEP_JOB_DROPS`, as `HOST_JOB_DROPS` drops the card's variables), so a
-shell that still has it set cannot make a night's slices time out in the oracle, be retried and be quarantined without a word, nor a build step hang. Only a run of the tool by hand, or a test that
+shell that still has one set cannot make a night's slices time out in the oracle, be retried and be quarantined without a word, nor a build step hang. Only a run of the tool by hand, or a test that
 starts it itself, can set it. (The tool refuses an S over 86400 by name; the dry suite's value is `oracle:600`.) The driver starts the real routine tool in those places only.
 
 **`--sweep-job-limit S`** replaces the slice's limit by S seconds (0, the default: the rule above); it is the dry suite's way to a timeout in seconds. The dry suite

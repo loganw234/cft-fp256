@@ -8108,9 +8108,34 @@ def m3q_stall_drop_checks(env: Env, src: str = HERE) -> list:
     return out
 
 
+def m3q_term_hold_drop_checks(env: Env, src: str = HERE) -> list:
+    """Send-back 3: a CFT_SWEEP_TERM_HOLD (and a CFT_SWEEP_STALL) in the driver's own environment does not reach what Driver.spawn starts with the sweep jobs' drop list: the real spawn
+    is called, with a child that prints the two variables as it was handed them."""
+    code = """import sys, os, tempfile
+sys.path.insert(0, sys.argv[1])
+import card_stress as C
+class D:
+    children = {}
+    def wrap(self, argv, t):
+        return list(argv)
+d = tempfile.mkdtemp()
+lg = os.path.join(d, "l")
+os.environ["CFT_SWEEP_TERM_HOLD"] = "3"
+os.environ["CFT_SWEEP_STALL"] = "oracle:600"
+child = "import os; print('hold=' + os.environ.get('CFT_SWEEP_TERM_HOLD', '<unset>') + ' stall=' + os.environ.get('CFT_SWEEP_STALL', '<unset>'))"
+p, f, full = C.Driver.spawn(D(), [sys.executable, "-c", child], {}, lg, d, 30, drop=C.SWEEP_JOB_DROPS)
+p.wait()
+f.close()
+print(open(lg).read().strip())
+"""
+    q = subprocess.run([sys.executable, "-B", "-I", "-c", code, src], capture_output=True, text=True, timeout=120, cwd=ROOT)
+    return [("M3Q term hold drop: with CFT_SWEEP_TERM_HOLD=3 and CFT_SWEEP_STALL=oracle:600 in the driver's environment, a job spawned with SWEEP_JOB_DROPS is handed both unset",
+             q.returncode == 0 and q.stdout.strip().endswith("hold=<unset> stall=<unset>"), (q.stdout + q.stderr)[-300:])]
+
+
 def scn_m3q(env: Env, src: str = HERE) -> list:
     return (m3q_attribution_checks(src) + m3q_planner_checks(env, src) + m3q_standin_checks(env, src) + scn_m3q_oracle(env, src) + scn_m3q_stall(env, src)
-            + scn_m3q_floor(env, src) + m3q_released_checks(env, src) + m3q_stall_drop_checks(env, src) + m3q_replay_checks(env, src))
+            + scn_m3q_floor(env, src) + m3q_released_checks(env, src) + m3q_stall_drop_checks(env, src) + m3q_term_hold_drop_checks(env, src) + m3q_replay_checks(env, src))
 
 
 def group_routine(env: Env, src: str = HERE) -> list:
@@ -10713,6 +10738,9 @@ def plants(env: Env) -> None:
         ("M3Q: a CFT_SWEEP_STALL in the driver's environment reaches a routine job",
          [("card_stress.py", 'proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"], drop=SWEEP_JOB_DROPS)', 'proc, logf, full = self.spawn(argv, env, logpath, self.root, job["timeout"])')],
          lambda env, src: m3q_stall_drop_checks(env, src), ["M3Q stall drop: with CFT_SWEEP_STALL=oracle:600"]),
+        ("M3Q: a CFT_SWEEP_TERM_HOLD in the driver's environment reaches a sweep job",
+         [("card_stress.py", 'SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL", "CFT_SWEEP_TERM_HOLD")', 'SWEEP_JOB_DROPS = ("CFT_SWEEP_STALL",)')],
+         lambda env, src: m3q_term_hold_drop_checks(env, src), ["M3Q term hold drop: with CFT_SWEEP_TERM_HOLD=3"]),
         ("M3Q: the build step's tool runs are handed a CFT_SWEEP_STALL from the driver's environment",
          [("card_stress.py", "if k2 not in HOST_JOB_DROPS + SWEEP_JOB_DROPS}", "if k2 not in HOST_JOB_DROPS}")],
          lambda env, src: scn_routine_build(env, src), ["routine build stall: with CFT_SWEEP_STALL=oracle:600"]),
