@@ -30950,3 +30950,49 @@ Each cell is the `programs:` line's seconds (to 0.1 s) and the whole process's m
 - **Known limit, corrected.** A stop line is missing when a TERM cannot interrupt the call (an uninterruptible wait), when TERM arrives before the handler is installed (image loading and the device's open, the progress line's `t` counts from the start), and under SIGKILL; it is no longer lost to GNU timeout's second TERM. The attribution rule, the retry, the floor, the report and the progress line are unchanged.
 - **Ran** (WSL cft2204 inside B0650, load average 0.3 to 1.6, a clone each of the base and the tip; the desktop inside B0649): at 655a9d00 `hw/test_routine_sweep.py --only build,lines` 26 checks, 0 failed, 27 s (the `lines` group's 15 include the new check, its control and its plant); at 740a1222 `--only build,images,oracle,refuse,sabotage,plants,legs,marks,rule` 710 checks, 0 failed, 9 skipped (364 s; named: oracle powr, rootn, compound and marks powr, rootn, compound need MPFR 4.2.0 and this build has 4.1.0, refuse's int64-beyond-long needs a 32-bit long, rule's byte-for-byte leg needs --baseline-tree, legs' box_m3x2_fixtures.sh needs MPFR 4.2.0), `CARD_STRESS_PLANT_APPLY_ONLY=1 --only plants` 529 checks, 0 failed, and the whole dry suite `--no-plants` with CARD_STRESS_NIGHT_1201 naming a copy of night 1201's run directory in the scratch of this session: 1,517 checks, 0 failed, 4 skipped (916 s; named: fx filter needs CARD_STRESS_METRICS, resume real and report test [git-trees] need CARD_STRESS_RESUME_RUN, progress test's real copies need CARD_STRESS_PROGRESS_RUNS). On the desktop at 740a1222 `verify/run.sh --only docs,generated` PASS (one inner skip, named: project_packager's backslash archive plant, not run on Windows) and the README's counts clean. Not run: the card-stress `plants` group itself (the new plant `M3Q: a CFT_SWEEP_TERM_HOLD in the driver's environment reaches a sweep job` was applied exactly once by the apply-only run, and its check run by hand on a copy of hw/ with the edit: red, the child read `hold=3`); the mingw64 build by `make` (this desktop's make cannot give gcc a temp directory: it fails on a file in the Windows directory), so `gcc 16.1.0 -std=c99 -O2 -Wall -Wextra -Wpedantic -Wshadow -fsyntax-only tools/routine_sweep.c` under mingw64 (the `_WIN32` path) was run instead: no warning; Git Bash as a driver host.
 - **Handed to the lead.** The card sample in the driver's form (the command above, built XRT=1 at the new code, `CFT_SOAK_ARTIFACT` the quad), untraced, at least twice, each with a `routine-sweep stopped by TERM:` line; `ldd host/routine-sweep | grep xrt` first.
+
+## 2026-12-03 - parcel M3Q's merge, the lead's: the merge, verifiers VM3Q to VM3Q4, the card's finding and send-back 3, and the known limits the parcel's entry lacks (the lead)
+
+**The merge** (branch merge-m3q2, on main 6d32e2ee): e9517b23, M3Q at 875002f5. The merge's tree is 875002f5's, apart from site/nightly.json, which is main's: night 34's page data, pushed this morning after the parcel's base. Parcel M3Q was dispatched on Logan's word (2026-12-02: "Dispatch the parcel").
+
+**Verified** by four verifiers (Haiku), after three send-backs:
+- **VM3Q at a5092937:** no (a); one (b) upheld. CARDDAY's "What it does not do" still said that a resume skips a quarantined range. That is false for a routine item since the floor rule: its replay of night 1201 gives no quarantined range after `load_state` (MEASURED). Its second (b), that the hand-over command does not run, was not upheld: its run set neither CFT_SWEEP_IMAGES nor CFT_SOAK_ARTIFACT, and the tool takes lo and hi as decimal or 0x (READ). With send-back 1 went three additions of the lead's: CFT_SWEEP_STALL dropped from the sweep jobs, the report's RELEASED lines, and the coverage state named for the replay table's rows.
+- **VM3Q2 at 5c83ea7b:** no (a); two (b), both upheld from the code:
+  - the `mpfr routine-sweep` build step still handed a stray CFT_SWEEP_STALL to the real tool (MEASURED: the exp smoke held by `oracle:600`, rc 124);
+  - the report decided "released" by the set of statuses, and disagreed with the driver on a range with two timeouts above the floor and one no_device.
+  - Send-back 2 fixed both, the driver and the report now calling one function, `counts_toward_quarantine`.
+- **VM3Q3 at 0c339ad0:** no (a), no (b).
+- **The lead's box steps at that tip found a wrong answer on the card** (2026-12-03; the first merge, on main 78276465, not pushed):
+  - The box gate passed. On the card, the tool in the driver's form (`timeout --signal=TERM -k 60 120s`, the quad, the first 8 Mi encodings of night 1201's ninth quarantined range) wrote its progress lines but **no stop line, in 2 of 2 untraced runs** (MEASURED). Under strace, it did write one.
+  - The trace showed glibc's System V `signal()` under `-std=c99` (SA_RESETHAND|SA_NODEFER), and GNU timeout's two TERMs about 0.1 ms apart, to the tool and then to its group. So the second TERM killed the tool before its write.
+  - The driver wraps every POSIX job in that `timeout`, so the line would have been lost on nearly every real timeout. The record said it was missing only in an uninterruptible wait, and no check could fail on it.
+  - **Send-back 3,** to a fresh session (send-backs 1 and 2 had gone by message to an agent whose ID was not recorded): the handler is now installed with `sigaction` on POSIX, TERM in its mask, with no SA_RESETHAND or SA_NODEFER. A test-only hold, `CFT_SWEEP_TERM_HOLD`, makes the double TERM deterministic in a check, with a plant restoring `signal()`. The hold's variable joins SWEEP_JOB_DROPS, with a check and a plant.
+  - In a second round, the hold waits in `poll`, not `nanosleep`: signal-safety(7) lists poll and not nanosleep (READ by the lead).
+- **VM3Q4 at 7b7a68f6:** no (a); one (b), a figure labelled as the tip's code that was measured before the poll change. Corrected at 875002f5: the lead READ the diff, that bullet and README's counts alone.
+
+**What VM3Q4 ran,** MEASURED by it on its frozen tree (WSL cft2204):
+- the handler's calls (clock_gettime, write, signal, raise, poll) each checked against signal-safety(7);
+- `build,lines` 26 checks, 0 failed, the deterministic check among them;
+- the signal() plant red, and the registered term-hold plant red at "M3Q term hold drop";
+- **GNU `timeout --signal=TERM -k 10 3s` on the software backend, 20 runs each: base 0c339ad0 11 of 20 stop lines, tip 20 of 20**, rc 124 in all;
+- the hold's bad values refused with rc 2;
+- the mpfr groups 710, 0 failed, 9 skipped; APPLY_ONLY 529, 0 failed;
+- the whole dry suite with night 1201's replay 1,517, 0 failed, 4 skipped; the report's tests 5,262, 0 failed.
+
+**Not run by a verifier at the final tip:**
+- the desktop's MSYS2 make build: the parcel ran a mingw64 syntax-only compile, clean;
+- all of M3Q's plants red (each was red at a tip of its round);
+- the card and the box, which are the lead's (below).
+
+**Known limits the parcel's entry lacks** (the lead's):
+- **The tool's change is larger than its brief's words** ("the new line only"): host/tools/routine_sweep.c is +194 -3 since 78276465. That holds the progress line, the SIGTERM stop line naming the phase, its sigaction installation, and the two test hooks (CFT_SWEEP_STALL, CFT_SWEEP_TERM_HOLD). All are needed for the attribution and its checks, and all four verifiers read them.
+- **The region's low figure.** "About 3,400 to 4,150 s" for a 61.9 M slice takes 0.9 s per 2^14 encodings, the entry's rounded figure for the region. The pair's lowest was 0.87 s, so about 3,290 s (COMPUTED, 3,776 x 0.87 = 3,285). Either way the slice is above the 1,920 s limit. On the card (the lead's runs) the same region gave about 104 s of oracle in 116.6 s for 2,867,200 encodings, which is oracle-bound, as inferred.
+- **The hand-over command** names the item without its digest and the bounds in hex, and runs only with CFT_SWEEP_IMAGES and CFT_SOAK_ARTIFACT set. The lead's runs on the box use the driver's own form: the item with its image digest, and decimal bounds.
+- **The tool's `lines` group is in no gate stage.** hw/test_routine_sweep.py's group is not in the mpfr stage's list; verify/run.sh was outside the parcel's files. The lead runs it on the box beside the gate.
+- **The caps on a slow range also cut the slices that start up to one unit before it** (VM3Q's note). At the 4 MiB floor that is about 12 small slices instead of one: a cost in efficiency, not in correctness.
+- **The retry's bound** (VM3Q's): from a 97 x 2^20 slice, at most 7 timeouts at one lo, the first at full size and six retries. In general it is ceil(log2(size / 2^22)) + 2. At 1,920 s each, that is about 3.7 h of a tile per range.
+- **The double TERM's loss rate on the old installation depends on load:** the parcel's WSL count was 20 of 40 lost, VM3Q4's 9 of 20, the box's untraced card runs 2 of 2. The held-handler check does not depend on it.
+- **Still no stop line** for a TERM before the handler is installed, and for SIGKILL (the parcel's note). The last progress line decides then, as the driver's attribution expects.
+- **The parcel's ledger** was written after the fact, at send-back 1, against its brief.
+
+**Before the push:** Not yet. At the push's tip on amd-arc-box: box_gate_m3q2.sh (the plants' anchors, `verify/run.sh --only mpfr,cardstress`, `hw/test_routine_sweep.py --only lines`, and the slowslice group with night 1201's replay), then box_m3q_card3.sh: the tool in the driver's form on the card, untraced, twice, each to end rc 124 with a stop line.
