@@ -30995,4 +30995,24 @@ Each cell is the `programs:` line's seconds (to 0.1 s) and the whole process's m
 - **Still no stop line** for a TERM before the handler is installed, and for SIGKILL (the parcel's note). The last progress line decides then, as the driver's attribution expects.
 - **The parcel's ledger** was written after the fact, at send-back 1, against its brief.
 
-**Before the push:** Not yet. At the push's tip on amd-arc-box: box_gate_m3q2.sh (the plants' anchors, `verify/run.sh --only mpfr,cardstress`, `hw/test_routine_sweep.py --only lines`, and the slowslice group with night 1201's replay), then box_m3q_card3.sh: the tool in the driver's form on the card, untraced, twice, each to end rc 124 with a stop line.
+**Before the push:** done, at merge-m3q2 0ed2ab4d. The next commit changes only this line and README's counts.
+- **The box gate** (box_gate_m3q2.sh, 11:00:58 to 11:37:16; the box's 8 sums OK on the lead's copy):
+  - One clone of a bundle of main 6d32e2ee and merge-m3q2 0ed2ab4d, with the SHA and the content asserted apart: the chain of two commits, the merge's parents 6d32e2ee and 875002f5, and its tree the M3Q tip's outside site/nightly.json and main's in it.
+  - the plants' anchors: 529 checks, 0 failed;
+  - `verify/run.sh --only mpfr,cardstress` PASS in 2,086 s: mpfr's routine-sweep test 873 checks, 0 failed, 2 skipped; the card-stress suite 1,515 checks, 0 failed, 5 skipped.
+    - Its 7 inner skips, by name: mpfr's refuse (an n that fits int64 and not the host's long) and rule (other ops' stdout, without --baseline-tree); cardstress's fx filter, resume real, the report's git-trees and the progress test's real copies, each needing a real run's records; and the M3Q replay, run apart below.
+    - Run without the parcel's `--require-all`, which fails a check skipped inside a passing stage.
+  - `python3 -B hw/test_routine_sweep.py --only lines` at the pinned MPFR 4.2.2: 15 checks, 0 failed, 27 s, the deterministic double-TERM check among them;
+  - the slowslice group, with CARD_STRESS_NIGHT_1201 naming night 1201's copy (sha256 4990ad1f..., the box's own): 57 checks, 0 failed, 0 skipped, 54 s. The replay ran.
+- **The tool on the card** (box_m3q_card3.sh, 11:38:16 to 11:42:33):
+  - a fresh clone; the driver's build (`XRT=1 ... MPFR=1 ... routine-sweep`, 0 warnings, libxrt_coreutil linked); the driver's images (powr's digest 8aefb175); the quad image;
+  - the command `CFT_SOAK_ARTIFACT=<the quad> CFT_SWEEP_IMAGES=<dir> CFT_SWEEP_PROGRESS_S=15 timeout --signal=TERM -k 60 120s host/routine-sweep powr-f32-x7f7fffff-d8aefb175 1177550848 1185939456 all`, run twice, untraced.
+  - **Each ended rc 124, with 7 progress lines and a stop line:**
+    - "routine-sweep stopped by TERM: in the oracle at t=120.0 s: 2932736 of 8388608 encodings, device 4.2 s, oracle 107.5 s, in this phase 0.5 s";
+    - "... in the oracle at t=120.0 s: 3145728 of 8388608 encodings, device 4.5 s, oracle 114.7 s, in this phase 0.3 s".
+  - The same command at the first merge's tip gave no stop line in 2 of 2 runs.
+  - The card was ready before and after (xbutil).
+- **The first merge's box steps** (merge-m3q at 690814ea, not pushed):
+  - its gate passed (08:37:41 to 09:13:43; the same stages, 873 and 1,514 checks, 0 failed; `--only lines` 12; the replay 56);
+  - its card sample found the lost stop line, which became send-back 3;
+  - a first card script refused itself because XRT's setup.sh was not sourced (the lead's script, not the parcel's).
