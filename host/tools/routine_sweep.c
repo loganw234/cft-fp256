@@ -101,6 +101,7 @@
 #  include <io.h>
 #else
 #  include <unistd.h>
+#  include <poll.h>
 #endif
 
 #include <gmp.h>
@@ -179,7 +180,7 @@ static double now_s(void)
  *       began (image loading and the device's open included), D the encodings whose oracle has finished.
  *     routine-sweep stopped by TERM: in a device call|in the oracle|between calls at t=T s: D of N encodings, device S s, oracle S s,
  *       in this phase P s
- *       from a SIGTERM handler (the driver's `timeout` sends it on POSIX), which only calls write, clock_gettime, nanosleep, signal and raise and
+ *       from a SIGTERM handler (the driver's `timeout` sends it on POSIX), which only calls write, clock_gettime, poll (the test hold only), signal and raise (all on POSIX's async-signal-safe list) and
  *       reads the globals below: the phase and the second it began are set by the one thread that runs the slice. The seconds of the
  *       phase in flight are added to its side's, so the split is the tool's at the stop. A device call that stays stuck shows as a
  *       device call whose P grows. GNU timeout sends TERM twice, to the child and then, about 0.1 ms later, to its group, so on POSIX the
@@ -190,7 +191,7 @@ static double now_s(void)
  *       last progress line is all there is. Windows has no TERM to deliver (the driver ends the process), so there the progress line is
  *       what a log holds. A progress line is written between calls, so a stuck call writes none: its age shows.
  *     CFT_SWEEP_STALL=device:S or oracle:S makes the first call's device phase (or its oracle) wait S seconds: a hook for the tests of these lines.
- *     CFT_SWEEP_TERM_HOLD=S makes the handler wait S seconds (nanosleep, async-signal-safe) before its write, so a test can send the
+ *     CFT_SWEEP_TERM_HOLD=S makes the handler wait S seconds (poll, async-signal-safe) before its write, so a test can send the
  *       second TERM while the first is being handled; off when unset, and nothing on Windows. */
 static volatile int ph_now;                /* 0 between calls, 1 a device call, 2 the oracle */
 static volatile double ph_t0;              /* now_s() when that phase began */
@@ -251,11 +252,10 @@ static void on_term(int sig)
     double in = ph ? t - ph_t0 : 0.0, dv = t_device, orc = t_oracle_s;
     (void)sig;
 #ifndef _WIN32
-    if (term_hold_s > 0.0) {               /* test hook: nanosleep is async-signal-safe; a second TERM is held off by the mask, so it cannot cut this short */
+    if (term_hold_s > 0.0) {               /* test hook: poll is on POSIX's async-signal-safe list (nanosleep is not); a second TERM is held off by the mask, so it cannot cut this short */
         double t_end = t + term_hold_s;
         while (now_s() < t_end) {
-            struct timespec ts = { 0, 20 * 1000 * 1000 };
-            nanosleep(&ts, NULL);
+            poll(NULL, 0, 20);
         }
     }
 #endif

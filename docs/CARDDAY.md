@@ -2650,7 +2650,7 @@ the retry was the same size and timed out the same way, and then the range was n
     routine-sweep progress: t=T s: D of N encodings, device S s, oracle S s       every CFT_SWEEP_PROGRESS_S (15; 0 for none) seconds, between calls
     routine-sweep stopped by TERM: in a device call|in the oracle|between calls at t=T s: D of N encodings, device S s, oracle S s, in this phase P s
 
-The stop line comes from a SIGTERM handler that calls only `write`, `clock_gettime`, `nanosleep` (the test hold `CFT_SWEEP_TERM_HOLD` only), `signal` and `raise` (the driver's `timeout` sends TERM on POSIX, twice: to the tool, then to its group; the handler is installed with `sigaction` with TERM masked, so the second TERM waits for the line, and the line is written under it) and adds the
+The stop line comes from a SIGTERM handler that calls only `write`, `clock_gettime`, `poll` (the test hold `CFT_SWEEP_TERM_HOLD` only), `signal` and `raise` (the driver's `timeout` sends TERM on POSIX, twice: to the tool, then to its group; the handler is installed with `sigaction` with TERM masked, so the second TERM waits for the line, and the line is written under it) and adds the
 phase in flight to its side's seconds, so the split is the tool's at the stop. The progress line is for where no handler can run (Windows, where the driver ends the
 process) and for a TERM that cannot interrupt the call: its `t` counts from the process's start. `CFT_SWEEP_STALL=device:S` or `oracle:S` holds the first call in a phase
 for the tests (`hw/test_routine_sweep.py --only lines`). Nothing else of the tool changes.
