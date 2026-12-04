@@ -44,12 +44,18 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Two jobs, not one (2026-12-04). deploy-pages looks up the run's
+# artifact as it starts. As the step after the upload, in one job, it
+# looked in the same second the upload made the artifact, and found
+# none on 2026-11-25, 2026-11-30 and four times on 2026-12-04; that
+# day each failed run's artifact was there when listed afterwards. In
+# a job of its own, the deploy starts after the build job has ended. A
+# failed deploy can be rerun alone (gh run rerun <run> --failed),
+# against the build's one artifact. Rerunning the one job re-uploaded,
+# and deploy-pages refuses two artifacts.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: stage the pages
@@ -63,5 +69,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4

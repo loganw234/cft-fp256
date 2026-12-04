@@ -2883,9 +2883,16 @@ that morning is Monday's; `COPY` is the copy's directory, the one holding `metri
    run is in progress (`gh run list --workflow gates --limit 3`), since gates cancels a superseded run of its branch. Then see `pages` go
    green and the page's health line, the first line of its glance, name the new night and its date.
    **If `deploy-pages` times out, that commit cannot deploy again** (2026-11-06, 21eef8e9, run 42237436905). The step reached its ten-minute timeout, about two minutes
-   at `deployment_queued` and eight at `updating_pages`, and cancelled its deployment, whose ID is the commit's SHA. `gh run rerun --failed` then reruns the one job, whose
-   second upload leaves two `github-pages` artifacts, which deploy-pages refuses. `gh workflow run pages` at the same commit creates the same ID and reads
-   "Deployment cancelled" at once (run 42240002676). So it takes a later commit, then `gh workflow run pages --ref main`, or the next night's data commit.
+   at `deployment_queued` and eight at `updating_pages`, and cancelled its deployment, whose ID is the commit's SHA. `gh run rerun --failed` then reran the workflow's one
+   job (it was one job until 2026-12-04), whose second upload left two `github-pages` artifacts, which deploy-pages refuses. `gh workflow run pages` at the same commit
+   creates the same ID and reads "Deployment cancelled" at once (run 42240002676). So it takes a later commit, then `gh workflow run pages --ref main`, or the next
+   night's data commit.
+   **If `deploy-pages` finds no artifact** ("Found 0 artifact(s)", then "No artifacts named github-pages were found for this workflow run": 2026-11-25, 2026-11-30
+   and four runs on 2026-12-04), the upload worked. On 2026-12-04 each failed run's artifact was there when listed afterwards (`gh api
+   repos/<owner>/<repo>/actions/runs/<run>/artifacts`), and the deploy, then the step after the upload in the same job, had looked in the same second the upload made
+   it. Since 2026-12-04 the workflow is two jobs, `build` (the upload) and `deploy` (`needs: build`), so the deploy starts after the build job has ended. A deploy that
+   still finds none is rerun alone, `gh run rerun <run> --failed`, against the build's one artifact (BELIEVED: no deploy has failed since the split). Once, not in a
+   loop; read githubstatus.com's incidents first.
 
 A changed tree is a new class (a tile item is counted per RTL tree, a host item per host tree and compiler), so the page's current class
 starts from nothing and the earlier one stays as history; a run that recorded no tree is read from git where it can be (the class's label says "read from git at commit X") and else is kept apart by its commit, the label giving the report's reason.
