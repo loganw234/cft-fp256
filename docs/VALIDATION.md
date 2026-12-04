@@ -31016,3 +31016,57 @@ Each cell is the `programs:` line's seconds (to 0.1 s) and the whole process's m
   - its gate passed (08:37:41 to 09:13:43; the same stages, 873 and 1,514 checks, 0 failed; `--only lines` 12; the replay 56);
   - its card sample found the lost stop line, which became send-back 3;
   - a first card script refused itself because XRT's setup.sh was not sourced (the lead's script, not the parcel's).
+
+## 2026-12-04 - the GPU backend's round 3: the overnight proof of the fixed tier, done on both GPUs (the lead's run): the full plan of 8,930 chunks and 3,032,785,723,476 cases on each, every chunk green, and the two vendors' sums equal chunk by chunk (the lead)
+
+**What it is.** This is the overnight proof the round's plan names as the lead's run, not a parcel. Logan's answer 3 to that plan (2026-11-19) is that hip:N's default moves to the fixed path only when the campaign has passed on both vendors with 0 differences, every plant was red, and the speed is past a rule fixed before the measurement. The proof ran G3D-2's harness, `verify/hip_campaign.py`, with `--preset full`:
+- the tree and tools at main 43850621;
+- the RX 7600 on the AMD machine under ROCm, and the RTX 5060 Ti on this desktop in WSL under CUDA, device 1 only (the RTX 4070 never ran);
+- one chunk at a time inside the lead's GPU locks, resumable across windows.
+- Each state's header carries the stage's verdict on that GPU: `hip` and `hip-tier` PASS at merge-g3d2 1141e405, whose code is 43850621's.
+
+**The plan** (36 rows; both GPUs ran it whole, with the same counts by arm):
+- **arm A,** hip-fmadiff's two FMA lanes: 2,816 chunks, 3,023,656,976,384 cases;
+- **arm B,** hip-progdiff's program lanes on a generic and a fixed handle: 1,024 chunks, 8,589,934,592 cases;
+- **arm C,** the golden model's fuzz programs on sw and on hip:0 under each tier: 1,000 chunks, 2,000,000 cases;
+- **arm D,** the golden referee's edge corpus under the fixed tier: 4,090 chunks, 536,812,500 cases.
+- 8,930 chunks and 3,032,785,723,476 cases on each GPU (READ in each state's summary.txt).
+
+**The windows** (each state's own log stamps):
+- **The RX 7600:** three windows.
+  - Arm A from 2026-11-30 16:16 to 2026-12-01 04:51:53 (exit 0, 2,816 chunks).
+  - Arms B to D from 2026-12-01 16:15:00 to 2026-12-02 07:44:59 (exit 3 at the window's end, 8,646 of 8,930).
+  - A tail from 07:45:11 to 08:31:45 (exit 0).
+- **The RTX 5060 Ti:** five windows.
+  - Arm A from 2026-12-01 18:00:09 to 2026-12-02 02:55:47 (exit 0).
+  - Arms B to D: 02:56:18 to 06:59:27 (892 chunks); 11:19:28 to 11:23:53 (7 chunks); 2026-12-02 19:50:05 to 2026-12-03 06:44:46 (2,463 chunks); 2026-12-03 18:00:08 to 2026-12-04 06:12:39 (2,752 chunks, exit 0).
+  - The 11:19 window was paused after 4 minutes at Logan's word, so that cft-REBOUND could use the card. Its SIGTERM went to the harness alone, which ended with exit 3, and the chunk in flight ran again whole.
+- Each window ended green. Exit 3 means the window ended (or was paused) and the run is resumable; it is never a difference.
+
+**The result:**
+- **Each GPU:** exit 0, "the plan is done, every chunk green", 8,930 of 8,930 chunks, no RED.json. Each row's chunk 0 matched the recorded sums (`verify/hip_campaign_sums.txt`).
+- **The two vendors agree chunk by chunk:** `hip_campaign.py compare` over the two final states gives "compare: 8930 chunks run more than once, 0 differing". By arm: A 2,816, B 1,024, C 1,000, D 4,090.
+- So the fixed tier gave the same sums on AMD and on NVIDIA for every chunk of the plan, and each of those sums is the one its arm holds to its own reference.
+
+**Times, with their clocks:**
+- The chunk walls total 103,467.5 s on the RX 7600, by the Linux machine's monotonic clock.
+- They total 123,803.5 s on the RTX 5060 Ti, by the WSL VM's monotonic clock. cft-REBOUND MEASURED that clock 6.0 % slow against the desktop's on 2026-12-04, idle, over 303 s. So the 5060 Ti's seconds read short, by about that if it held on those nights (not measured under load).
+- The window stamps of the 5060 Ti come from `date` inside the VM. Its REALTIME catches up in steps of about 1.9 s, so each stamp may be off by up to about 2 s.
+- Bit-equality verdicts are unaffected by any of this.
+
+**Beside it:**
+- The 5060 Ti's windows were fitted around cft-debris's timing-sensitive windows and yielded to cft-REBOUND, by Logan's word ("permitting others time if needed").
+- On 2026-12-03 the window stopped as booked rather than run into a slot cft-debris had freed. Logan: "Stop as booked, other projects might be planning to utilize the card".
+- The desktop also carried the work of the day and of other projects (Undertone's Python gate runs, cft-REBOUND's checks). Chunk walls are timings only, and nothing in this record depends on them.
+
+**The records** (the lead's, outside the tracked tree, under Data/runs/2026-11-11-gpu-backend/):
+- proof-rx/ (window-1130 and window-1201-1202a) and proof-5060/windows-1201-1203: each final state with its own SHA256SUMS (8,934 files, checked on copy), and each window's night, run and status logs;
+- proof-compare/compare-rx-5060.txt (sha256 1891bd6e7a12715a...);
+- the round's ledger.
+
+**What follows.** All three of round 3's acceptance conditions now hold:
+- the campaign, passed on both vendors with 0 differences (this entry);
+- the plants, every one red (G3D-1's hip-tier stage and its 27 plants, verified by VG3D-1; G3D-2's own plant red at chunk 0 on both GPUs);
+- the speed, past the rule fixed before each measurement (G3A, G3A2, G3B and G3C, every cell FASTER).
+
+The default's move to the fixed tier is a code change, and so a parcel. It is dispatched at Logan's word, and the generic tier stays one switch away for audits. Until then the fixed tier stays opt-in (`CFT_HIP_TIER=fixed`), as now.
