@@ -2268,9 +2268,10 @@ includes the tree's own `bigint.c`, `softfloat.c`
 and `seq_exec.h` (G1A made them compile for a GPU as they are), and since
 round 2 `augmented.c`'s lane functions (G2A, below): an
 element is `cft_sf_compute`, as the software loop runs it (on the generic
-tier, the default; the fixed tier, at the end of this section, runs fp256's
-and fp128's FMA, ADD, SUB and MUL on a second implementation, in `cft_run`
-and, since G3B, inside programs); a reduction is
+tier, `CFT_HIP_TIER=generic`, the default until round 3's G3E; the fixed
+tier, the default since, at the end of this section, runs fp256's and
+fp128's FMA, ADD, SUB and MUL on a second implementation, in `cft_run` and,
+since G3B, inside programs); a reduction is
 softfloat.c's tree run one level a launch - neighbours paired, a trailing
 odd element carried up unchanged, the result `cft_reduce`'s bit for bit
 because every left child of that tree is a perfect aligned subtree - and
@@ -2571,9 +2572,10 @@ window with a sticky bit, and sf_round_pack's rounding step for step. It is
 not libcft's arithmetic, and its agreement with it is evidence by test, not
 a proof. ADD, SUB and MUL are the FMA with steered operands, libcft's own
 identities (softfloat.c's `sf_steer`) written on the encodings
-(`fx256_steer`). The tier is chosen at open: unset or empty is the default,
-`generic` - libcft's own code on every call, as above - and the exact
-strings `generic` and `fixed` choose; any other value (`Fixed`, `" fixed"`,
+(`fx256_steer`). The tier is chosen at open: unset or empty is the default -
+`generic`, libcft's own code on every call, as above, until G3E; `fixed`
+since (below) - and the exact strings `generic` and `fixed` choose; any
+other value (`Fixed`, `" fixed"`,
 `1`, `both`) is `CFT_ERR_INVALID_ARGUMENT` at open, naming the variable, and
 leaves no handle. Two handles of one process may run the two tiers side by
 side. One predicate in one place (backend_hip.cpp's `fixed_covers`) decides
@@ -2593,8 +2595,8 @@ differs. Nothing published changes: `cft_get_caps` says nothing of the
 tier, since both honour one contract; no ABI moves. A certificate records
 the tier where `CFT_HIP_TIER` is set (its `env` line: the variable is on
 cert2's writer's list), and `cft_build_id()` names the source that fixes
-what unset means - generic, until the overnight proof of round 3 has passed
-on both vendors and Logan moves the default. `CFT_HIP_INFO=1`'s line names
+what unset means - generic until the overnight proof of round 3 had passed
+on both vendors and the default moved, fixed from G3E's commit on (below). `CFT_HIP_INFO=1`'s line names
 the handle's tier and the fixed kernels' registers and local bytes
 (`; tier fixed, fixed kernels 134/59 registers and 0/0 bytes local a thread
 (fp256/fp128)` on the RTX 5060 Ti; 71/56 and 272/112 on the RX 7600). It is
@@ -2618,7 +2620,8 @@ where the copies set the time, 1.06 to 1.28 times. Resident at 2^22 on the
 one-core libcft FMAs and 54 MPFR ones. By the rule fixed before the
 measurement the fixed tier at fp256 was faster in all eight cases (two
 GPUs, four operations): the speed leg of the acceptance Logan set for round
-3 is met at fp256, and the default still waits for the overnight proof.
+3 is met at fp256, and the default still waited for the overnight proof
+(it moved at G3E, below).
 
 **The fixed tier at fp128 (round 3, G3A2, 2026-11-20).** The same switch,
 `CFT_HIP_TIER=fixed`, also runs `cft_run`'s fp128 FMA, ADD, SUB and MUL on a
@@ -2663,7 +2666,7 @@ copies are the same for both tiers. Resident at 2^22 on the 5060 Ti that is
 fp128 FMAs and 150 MPFR ones. By the rule fixed before the measurement the
 fixed tier at fp128 was faster in all eight cases (two GPUs, four
 operations): the speed leg is met at fp128 too, and the default still
-waits for the overnight proof.
+waited for the overnight proof (G3E, below).
 
 **The fixed tier inside programs (round 3, G3B, 2026-11-23).** The same
 switch, `CFT_HIP_TIER=fixed`, also reaches programs: on a fixed-tier handle
@@ -2730,7 +2733,8 @@ in all twelve cells at fp256 and all twelve at fp128 (six routines, two
 GPUs: faster beyond the spread resident at 262,144 and 1,048,576, nowhere
 slower staged or at small n), on the typical arguments and on the corpus's
 own lanes alike: the speed leg of plan answer 3 is met for programs at both
-formats, and the default still waits for the overnight proof.
+formats, and the default still waited for the overnight proof (G3E,
+below).
 
 **The trig and inverse routines on the fixed tier (round 3, G3C,
 2026-11-25).** The programs of sin, cos and tan (M2's) and of atan, asin,
@@ -2770,10 +2774,45 @@ the rule fixed before the measurement the fixed tier was faster in all 14
 cells at fp256 and all 14 at fp128 (seven routines, two GPUs), on typical
 arguments and on the corpus's own lanes alike: the speed leg of plan answer 3
 is met for these seven at both formats. Not claimed: the default still
-waits for the overnight proof; G3B's `__noinline__` lever was measured on
+waited for the overnight proof (G3E, below); G3B's `__noinline__` lever was measured on
 these families in scratch (faster only at fp256 on the 5060 Ti, +35 to +38 %
 at 262,144; slower at fp128 there, and on the RX 7600 slower at fp128 in all seven cells and at fp256 in six of the seven, tan within) and is
 not adopted.
+
+**The fixed tier as the default (round 3, G3E, 2026-12-07).** After the
+overnight proof (the fixed tier's whole plan, 8,930 chunks and
+3,032,785,723,476 cases, every chunk green on the RX 7600 and on the RTX
+5060 Ti and the two vendors' sums equal chunk by chunk: docs/VALIDATION.md),
+`CFT_HIP_TIER` unset or empty opens the FIXED tier. The grammar is
+otherwise the same: exactly `generic` or `fixed` chooses, anything else is
+refused at open by name (`... expected generic (libcft's own arithmetic)
+or fixed (...; the default); unset it, or set it empty, for the default,
+fixed`), and the generic tier - libcft's own code on every call - is one
+switch away, `CFT_HIP_TIER=generic`. What the fixed tier covers is
+unchanged (fp256 and fp128 FMA, ADD, SUB and MUL in `cft_run`, and
+programs at those formats without an augmented half); everything else on
+a default handle runs the generic code, as on any fixed-tier handle. The
+open's checks of the fixed headers' typed-in constants against the
+library's format table (`fx256_matches`, `fx128_matches`) now run at every
+default open, not only under `CFT_HIP_TIER=fixed`; a mismatch - a defect in
+libcft, never a property of the call - refuses the open by name,
+`CFT_ERR_INTERNAL` ("the fixed tier (CFT_HIP_TIER unset or empty, the
+default), and fma256_fixed.h's binary256 constants are not this libcft's
+format table's ... CFT_HIP_TIER=generic opens it with libcft's own
+arithmetic"), naming the way round. `CFT_HIP_INFO=1`'s line says `; tier
+fixed, ` for a default handle. Nothing published moves: no ABI, no
+capability, no certificate version and no change to cert2's list of
+variables. A certificate records `CFT_HIP_TIER` where it is set, as
+before; where it is unset, the build id the certificate records fixes
+which source - and so which default - made it: the generic tier before
+G3E's commit, the fixed tier from it on (docs/CERTIFICATES.md).
+verify/run.sh's `hip` stage keeps its meaning by naming the generic tier
+(`CFT_HIP_TIER=generic`, exported after the set-up, and its probe and its
+certificate-corpus leg name it on their lines), and `hip-tier` reads the
+default once (hip-test's `open` leg with the variable unset, every device
+line `; tier fixed, `), with a plant, `tier-old-default`, that brings the
+old default back; the overnight harness's probe names generic, so that a
+state's device line stays comparable with the proof's (docs/VERIFICATION.md).
 
 ## The device's on-chip capacities, published (2026-09-07)
 

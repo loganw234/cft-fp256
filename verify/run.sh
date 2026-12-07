@@ -2040,8 +2040,10 @@ hip_setup() {
   # so; an inherited plant-build instrument (CFT_HIP_PLANT and _CHUNK, which
   # this stage sets run by run, _PAGE, _UPLOAD) would change every control
   # of the plants' build; backend_hip.cpp reads CFT_HIP_TIER at every open,
-  # so an exported tier would make every default leg the other tier's
-  # (round 3's G3D-1: hip_tier reads each leg's word); transcend.c reads
+  # so an exported tier would change unseen the tier of every leg that does
+  # not name its own (round 3's G3D-1: hip_tier reads each leg's word) -
+  # and since G3E, whose default is fixed, `hip` names generic after this
+  # unset, for its legs, and the probe below names it too; transcend.c reads
   # CFT_TRANSCEND_MINPREC, the first precision of a transcendental on the
   # software handle, in every process here that runs one there; device-test
   # reads XCL_EMULATION_MODE (two of its legs NOT RUN "under emulation"),
@@ -2144,7 +2146,7 @@ hip_setup() {
 
   # ---- the device, by this build's own runtime: a lister that shows the
   # GPU while the runtime sees none is a failure naming both
-  hip_cmd "$L/open.txt" env CFT_HIP_INFO=1 "$H/hip-test" hip:0 -l open; rc=$?    # HIP-OPEN-PROBE
+  hip_cmd "$L/open.txt" env CFT_HIP_INFO=1 CFT_HIP_TIER=generic "$H/hip-test" hip:0 -l open; rc=$?    # HIP-OPEN-PROBE
   if grep -qE 'the HIP runtime sees 0 |found no usable GPU' "$L/open.txt"; then
     echo "FAIL  $HIP_LISTER lists $HIP_LISTED GPU(s) for HIP_PLATFORM=$plat and HIP_DEVICE=$dev among them, but the HIP runtime of this build sees none: $(grep -m1 -E 'the HIP runtime sees 0 |found no usable GPU' "$L/open.txt")"
     return 1
@@ -2153,11 +2155,12 @@ hip_setup() {
   HIP_INFO=$(grep -m1 '^cft hip: hip:0 = ' "$L/open.txt")
   HIP_DEV=$(printf '%s\n' "$HIP_INFO" | hip_devpart)
   [ -n "$HIP_DEV" ] || { echo "FAIL  hip-test printed no CFT_HIP_INFO line it can be named by"; return 1; }
-  # The probe opens hip:0 with no tier set by this stage, so its handle is
-  # the default's, generic: anything else is CFT_HIP_TIER past the unset,
-  # and every leg below would run another tier than its line names
+  # The probe names its tier, generic, on its own line (round 3's G3E: unset
+  # is fixed since then, so a probe that left the variable unset would say
+  # fixed): its handle must say generic, and anything else is a library
+  # that does not read the word as named, or a probe line that lost it
   case "$HIP_INFO" in *"; tier generic, "*) ;;
-    *) echo "FAIL  the device probe (hip-test hip:0 -l open, no tier set by this stage) does not say tier generic: $HIP_INFO"; return 1;; esac
+    *) echo "FAIL  the device probe (hip-test hip:0 -l open, CFT_HIP_TIER=generic on its line) does not say tier generic: $HIP_INFO"; return 1;; esac
   busd=$(printf '%s\n' "$HIP_DEV" | sed -n 's/.*, bus [0-9a-f]*:\([0-9a-f]*:[0-9a-f]*\.[0-9]\),.*/\1/p')
   case "$HIP_DEV" in *"; of 1 visible"*) ;;
     *) echo "FAIL  the runtime sees more than the one GPU the stage chose: $HIP_INFO"; return 1;; esac
@@ -2223,6 +2226,15 @@ do_hip() {
   local -a mk bad=() pt=()
   local -A SW=()
   hip_setup || return 1
+  # The tier every run below is held to, named (round 3's G3E): unset is
+  # fixed since G3E, and this stage is the generic tier's - libcft's own
+  # arithmetic on the GPU, as it was before G3E - so the word is exported
+  # here, after the set-up's unset, and every leg's device lines are read
+  # for it (hip_tier ... generic). certificates/corpus.py sets the tier of
+  # its tool's runs itself, so its leg names it there too (--tier generic).
+  # No line is printed for it: the stage's log stays line for line the one
+  # before G3E but for the two command lines that name the word.
+  export CFT_HIP_TIER=generic    # HIP-TIER-GENERIC
 
   # ---- the plants, before anything is believed
   hip_plants_build || return 1
@@ -2531,10 +2543,14 @@ PY
   done
 
   # ---- e. the certificate corpus's conformance test through the device
+  # corpus.py drops an inherited CFT_HIP_TIER from its tool's runs and sets
+  # only its own --tier, so the stage's generic is named here as well as
+  # exported (round 3's G3E: without it the remakes would open the default,
+  # fixed); corpus.py then holds every device line to it in its section 5c
   echo "== certificates/corpus.py check --device hip:0"
   t0=$(date +%s)
   (cd "$ROOT" && hip_cmd "$L/corpus.txt" env CFT_HIP_INFO=1 "$PYBIN" -B certificates/corpus.py check \
-     --tool "$H/cft-segrun" --device hip:0); rc=$?
+     --tool "$H/cft-segrun" --device hip:0 --tier generic); rc=$?    # HIP-CORPUS-TIER
   line=$(grep -m1 '^corpus check --device hip:0: ' "$L/corpus.txt")
   # Its count line held: the one case refused by name is deepwrap-fp64-2048
   # - cft-segrun's usage refusal of a stated depth beside a device
@@ -2740,6 +2756,36 @@ hip_fxnamed() {
   echo "  FAIL  $2: its last line names ${got:-no device}, not the stage's device ($nm, bus $bus)"
   return 1
 }
+# <log of hip-test -l fixed>: its grammar's three opens, (a), read by their
+# device lines (round 3's G3E). Before each open the leg prints on stderr
+# `hip-test: (a) CFT_HIP_TIER="<word>": ...` (stdout flushed first), and the
+# open's CFT_HIP_INFO line is the next device line; the tier each must say
+# is this function's own - "" the default, fixed; generic; fixed - not the
+# leg's word. Prints the three as read; returns 1, saying what it read, when
+# the opens are not those three in that order or a tier is not the one wanted.
+hip_grammar() {
+  awk '
+    function unread() { if (pend) { bad++; got = got sep "\"" w "\" no device line"; sep = ", "; pend = 0 } }
+    /^hip-test: \(a\) CFT_HIP_TIER="[^"]*": / {
+      unread()
+      w = $0; sub(/^hip-test: \(a\) CFT_HIP_TIER="/, "", w); sub(/".*/, "", w)
+      n++; pend = 1; seq = seq "|" w; next
+    }
+    pend && /^cft hip: hip:0 = / {
+      t = "none"
+      if (match($0, /; tier [a-z]+, /)) t = substr($0, RSTART + 7, RLENGTH - 9)
+      if (t != (w == "generic" ? "generic" : "fixed")) bad++
+      got = got sep "\"" w "\" " t; sep = ", "; pend = 0
+    }
+    END {
+      unread()
+      if (n != 3 || seq != "||generic|fixed" || bad) {
+        printf "(a): %d open(s) marked, \"\" fixed, generic generic, fixed fixed wanted - read %s\n", n, (got == "" ? "none" : got)
+        exit 1
+      }
+      printf "(a), its three opens read by their device lines: %s\n", got
+    }' "$1"
+}
 need hipcc gpu host-cc python mpmath
 stage hip "the GPU backend on this host's GPU through hip:0, in a copy of host/ built with HIP=1: plants first (round 1's four and round 2's twelve, each red on its own check and green without it; with no plant the chunk crossings and the divide's route proof), then study GPU-A's corpora on sw, the GPU and the GPU resident, the same sha256, a bounded vector replay, seq_check at two depths, the certificate corpus's conformance test, device-test, hip-test with round 2's aug, indexed, depth and divsqrt legs, augmented_check, divsqrt_check and the formatOf sets, each leg's log naming its device, every device line the stage's one and its tier word generic; HIP_FULL=1 adds the divide's chunk route; skipped by name without hipcc or a GPU" -- do_hip
 
@@ -2748,21 +2794,31 @@ stage hip "the GPU backend on this host's GPU through hip:0, in a copy of host/ 
 # and fp128's FMA, ADD, SUB and MUL in cft_run on fma256_fixed.h and
 # fma128_fixed.h (G3A, G3A2), and inside programs through the executor's
 # lane ALU, k_seq_fx and k_seq_fx128 (G3B), on a handle opened with
-# CFT_HIP_TIER=fixed. The default stays generic, libcft's own arithmetic,
-# until the overnight proof has passed on both vendors (Logan's answer 3 to
-# the round's plan), and `hip` above runs that default alone and keeps its
-# meaning. This stage runs the fixed tier on every build. It shares hip's
-# set-up (hip_setup and hip_plants_build: the same copy, builds, probe,
+# CFT_HIP_TIER=fixed. The default stayed generic, libcft's own arithmetic,
+# until the overnight proof had passed on both vendors (Logan's answer 3 to
+# the round's plan); since round 3's G3E the default - CFT_HIP_TIER unset or
+# empty - is the fixed tier, and `hip` above keeps its meaning by naming
+# generic (CFT_HIP_TIER=generic, exported after the set-up). This stage
+# runs the fixed tier on every build. It shares hip's set-up (hip_setup and
+# hip_plants_build: the same copy, builds, probe - which names generic -,
 # checks, corpora and sums, in directories of its own, with hip-fmadiff and
-# hip-progdiff built into both builds), then holds the fixed tier to the
-# generic tier, the software handle and the golden model, plants first:
+# hip-progdiff built into both builds), reads the default once, then holds
+# the fixed tier to the generic tier, the software handle and the golden
+# model, plants first:
+#   * the default (G3E): hip-test hip:0 -l open with CFT_HIP_TIER unset,
+#     every device line "; tier fixed, " - the one leg here that leaves the
+#     variable unset to mean the default; every other names its tier, or
+#     opens its handles by name. A failure stops the stage there;
 #   * the plants (HIP_TIER_PLANTS), each on its cheapest red, read as a
 #     number, its run's device line naming it, and GREEN without it on the
-#     same command: round 3's 27 - G3A's and G3A2's seven a format on the
+#     same command: round 3's 28 - G3A's and G3A2's seven a format on the
 #     elementwise corpora under the tier and on hip-test's `fixed` leg,
 #     G3B's thirteen on its `progtier` leg, the cover plants and seqna-aug
 #     by the literal test's own sentence, the refuse plants by the route
-#     proof alone with the bits green - and beside them hip-fmadiff's own
+#     proof alone with the bits green, and G3E's tier-old-default (unset is
+#     generic again) on the default leg's command, read as a count of
+#     device lines, and on the `fixed` leg's grammar, (a), whose three
+#     opens the stage reads (hip_grammar) - and beside them hip-fmadiff's own
 #     eight on its stream, G3B's lane plants on hip-progdiff and the rmm
 #     pair at the routines files' ties and on the referee's file, and the
 #     earlier rounds' program plants (seq-mask, seq-deposit) under the tier
@@ -2788,7 +2844,8 @@ stage hip "the GPU backend on this host's GPU through hip:0, in a copy of host/ 
 #     model's, through hip-corpus under each tier, the output its .expect;
 #   * hip-test's `fixed` and `progtier` legs on the default build (on the
 #     plants' build with no plant they are the plants' controls, above,
-#     their route proofs read);
+#     their route proofs read), the `fixed` leg's (a) read by its device
+#     lines: "" fixed, generic generic, fixed fixed (hip_grammar);
 #   * seq_check under the tier (`seq`'s command through hip:0 with
 #     CFT_HIP_TIER=fixed, the default depth), the golden model the
 #     authority: every program compared, 0 MISMATCH (VG3B's mutants of the
@@ -2813,6 +2870,24 @@ do_hip_tier() {
   local -A SW=() EXP=()
   ts=$(date +%s)
   hip_setup hip-fmadiff hip-progdiff || return 1
+
+  # ---- the default (round 3's G3E): hip:0 opened with CFT_HIP_TIER unset
+  # is the fixed tier. The set-up's probe without its word: hip-test's open
+  # leg, every device line of it "; tier fixed, ". The one leg here that
+  # leaves the variable unset to mean the default (every other names its
+  # tier, or opens its handles by name), so a failure stops the stage here
+  echo "== the default: hip-test hip:0 -l open with CFT_HIP_TIER unset (the default build)"
+  g="$L/default-open.txt"
+  hip_cmd "$g" env -u CFT_HIP_TIER CFT_HIP_INFO=1 "$H/hip-test" hip:0 -l open; rc=$?    # HIP-TIER-DEFAULT
+  n=$(hip_devlines "$g" | grep -c .)
+  f=$(hip_devlines "$g" | grep -F '; tier fixed, ' | grep -c .)
+  line=$(grep -m1 '^[0-9]* checks, [0-9]* failed' "$g")
+  if [ $rc -eq 0 ] && [ "$n" -gt 0 ] && [ "$f" = "$n" ] && hip_named "$g" "the default"; then
+    echo "  ok    the default: CFT_HIP_TIER unset, every one of the leg's $n device lines says tier fixed; hip-test: $line"
+  else
+    echo "FAIL  the default: hip-test hip:0 -l open with CFT_HIP_TIER unset exited $rc, and $f of its $n device lines say tier fixed, the default since round 3's G3E${line:+ ($line)}: $(hip_devlines "$g" | grep -vF '; tier fixed, ' | head -n 1)"
+    return 1
+  fi
 
   # ---- the referee's corpora: fma_edge_corpus.py, the FMA's hard classes,
   # every expected value python/cft_golden's (never a kernel's); fp256's
@@ -2882,7 +2957,23 @@ do_hip_tier() {
           *-proute)   # (e): the route proof red, every other check green
             s=$(sed -n 's/^  (e) the program route proof: .*: \([0-9]*\) not the kernel wanted; every other check of the leg: \([0-9]*\) failed$/\1 \2/p' "$lg")
             [ -n "$s" ] && [ "${s% *}" -gt 0 ] && [ "${s#* }" = 0 ] || why="$why, and (e) does not say the route proof red with every other check green (${s:-no line})";;
+          *-default)  # round 3's G3E: (a)'s open with CFT_HIP_TIER empty, its tier
+                      # read - every printed failure the probe's tier line for "",
+                      # and the stage's own reading of (a)'s device lines red too
+            s=$(grep -c '^  FAIL: ' "$lg"); g=$(grep -c '^  FAIL: (a) CFT_HIP_TIER="": after one fp256 FMA on its handle .* the probe says tier ' "$lg")
+            [ "$s" -gt 0 ] && [ "$g" = "$s" ] || why="$why, and $g of its $s printed failures are (a)'s tier line for \"\" (\"the probe says tier\")"
+            g=$(hip_grammar "$lg") && why="$why, and the stage reads (a)'s opens as wanted ($g)"
+            line="$line; the stage's reading: $g";;
         esac;;
+      default)    # round 3's G3E: the default leg's command, hip:0 opened with
+                  # CFT_HIP_TIER unset, on the plants' build: a count of device
+                  # lines that say another tier than fixed. <format> is the leg
+        what="hip-test hip:0 -l $f, CFT_HIP_TIER unset"
+        hip_plant_run "$pl" "$lg" env -u CFT_HIP_TIER CFT_HIP_INFO=1 "$P/hip-test" hip:0 -l $f; rc=$?
+        nd=$(hip_devlines "$lg" | grep -c .)
+        n=$(hip_devlines "$lg" | grep -vF '; tier fixed, ' | grep -c .)
+        line="$n of its $nd device lines say another tier than fixed, the default"
+        [ $rc -eq 0 ] || why="$why, exited $rc";;
       fx)         # hip-fmadiff's own plant, at 2^21 of the study stream (one chunk)
         op=""; [ "$k" != fma ] && op="--op $k"
         what="hip-fmadiff diff 2097152 20261110 $op --format $f"
@@ -2917,6 +3008,7 @@ do_hip_tier() {
       echo "  RED   plant $pl: $what - $line"
       case $rd in
         fx) grep -m1 '^  DIFF ' "$lg" | sed 's/^ */          the first: /';;
+        default) hip_devlines "$lg" | grep -vF '; tier fixed, ' | head -n 1 | sed 's/^/          the first: /';;
         *) grep -m1 '^  FAIL: ' "$lg" | sed 's/^ */          the first: /';;
       esac
     else
@@ -2964,6 +3056,9 @@ do_hip_tier() {
       s=$(sed -n "s/^  (f) the route proof: \([0-9]*\) calls' kernel read from the probe .*/\1/p" "$g")
       [ "${s:-0}" -gt 0 ] || why="$why, and no route proof read"
       s="the route proof read on ${s:-no} calls"
+      # round 3's G3E: (a)'s three opens, read by their device lines
+      r=$(hip_grammar "$g") || why="$why, and $r"
+      s="$s; $r"
     else
       s=$(sed -n 's/^  (e) the program route proof: \([0-9]*\) runs. kernel read .*: \([0-9]*\) not the kernel wanted; every other check of the leg: \([0-9]*\) failed$/\1 \2 \3/p' "$g")
       [ -n "$s" ] && [ "${s%% *}" -gt 0 ] && [ "$(echo $s | cut -d' ' -f2-)" = "0 0" ] || why="$why, and its route proof does not say every run the kernel wanted (${s:-no line})"
@@ -2975,6 +3070,16 @@ do_hip_tier() {
       bad+=("the plants' build with no plant is not green on hip-test hip:0 -l $t -f $f$why")
     fi
   done
+  # round 3's G3E: the default leg's command on the plants' build, no plant
+  g="$L/plant-none-default-open.txt"
+  hip_cmd "$g" env -u CFT_HIP_TIER CFT_HIP_INFO=1 "$P/hip-test" hip:0 -l open; rc=$?
+  nd=$(hip_devlines "$g" | grep -c .)
+  n=$(hip_devlines "$g" | grep -vF '; tier fixed, ' | grep -c .)
+  if [ $rc -eq 0 ] && [ "$nd" -gt 0 ] && [ "$n" = 0 ]; then
+    echo "  GREEN no plant, hip-test hip:0 -l open with CFT_HIP_TIER unset: every one of its $nd device lines says tier fixed"
+  else
+    bad+=("the plants' build with no plant: hip-test hip:0 -l open with CFT_HIP_TIER unset exited $rc, and $n of its $nd device lines say another tier than fixed")
+  fi
   for e in "fp256 fma" "fp256 sub" "fp256 mul" "fp128 fma" "fp128 sub" "fp128 mul"; do
     read -r f k <<< "$e"
     op=""; [ "$k" != fma ] && op="--op $k"
@@ -3132,6 +3237,10 @@ do_hip_tier() {
       bad+=("hip-test hip:0 -l $t (the default build): exit $rc (${line:-no summary})$(grep -q 'CFT_HIP_TIER of the caller unset$' "$g" || echo ', and its line does not say the caller'"'"'s CFT_HIP_TIER unset')")
     fi
     hip_named "$g" "hip-test $t" || bad+=("hip-test $t: it did not name the stage's device")
+    # round 3's G3E: the grammar's three opens, read by their device lines
+    if [ $t = fixed ]; then
+      if r=$(hip_grammar "$g"); then echo "        $r"; else bad+=("hip-test hip:0 -l fixed (the default build): $r"); fi
+    fi
   done
 
   # ---- seq_check under the tier: the golden model the authority
@@ -3172,9 +3281,12 @@ do_hip_tier() {
   echo "device: $HIP_INFO"
 }
 # The stage's tables. Its plants, each on its cheapest red (measured on both
-# GPUs at the base, docs/VALIDATION.md's G3D-1 entry): <plant> <reader>
-# <format> [<corpus or op>], the readers in do_hip_tier.
+# GPUs at the base, docs/VALIDATION.md's G3D-1 entry; G3E's tier-old-default
+# in its entry): <plant> <reader> <format> [<corpus or op>], the readers in
+# do_hip_tier (the reader `default`'s <format> is the hip-test leg it runs).
 HIP_TIER_PLANTS="
+tier-old-default default open
+tier-old-default leg-fixed-default fp256
 fixed-rmm elem fp256 conf-fp256
 fixed-flag elem fp256 conf-fp256
 fixed-steer leg-fixed fp256
@@ -3291,7 +3403,7 @@ progdiff fp128 edge mul 26728df98926a6b4510a84886ab138b32162948af7890cc4b7c46701
 # holds this line and the row to each other.
 HIP_TIER_CEILINGS="NVIDIA GeForce RTX 5060 Ti=1100;AMD Radeon RX 7600=1300"
 need hipcc gpu host-cc python mpmath
-stage hip-tier "the GPU backend's fixed tier (CFT_HIP_TIER=fixed, round 3) on this host's GPU through hip:0, beside hip and sharing its set-up: plants first (round 3's 27, each on its cheapest red and green without it, the differentials' own, the earlier rounds' program plants under the tier, a stray plant refused by name), then the differential streams held to their recorded sums, GPU-A's corpora under each tier against sw, the golden referee under each tier, hip-test's fixed and progtier legs and seq_check under the tier, each leg's log naming its device and its tier, its seconds against its ceiling; skipped by name without hipcc or a GPU" -- do_hip_tier
+stage hip-tier "the GPU backend's fixed tier (CFT_HIP_TIER=fixed, round 3; the default since G3E) on this host's GPU through hip:0, beside hip and sharing its set-up: the default first (hip:0 opened with CFT_HIP_TIER unset says tier fixed), then plants (round 3's 28, G3E's tier-old-default among them, each on its cheapest red and green without it, the differentials' own, the earlier rounds' program plants under the tier, a stray plant refused by name), then the differential streams held to their recorded sums, GPU-A's corpora under each tier against sw, the golden referee under each tier, hip-test's fixed and progtier legs and seq_check under the tier, each leg's log naming its device and its tier, its seconds against its ceiling; skipped by name without hipcc or a GPU" -- do_hip_tier
 
 # The same stage on the two other ways to build the backend for NVIDIA
 # (plan decision 3; Logan, 2026-11-10: "install CUDA 13 and make the recipe

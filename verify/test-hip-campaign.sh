@@ -59,6 +59,10 @@
 #  40  chunk 0 at another seed or size, or a format with no fuzz or edge row
 #      in the sums file: not held to the record (exit 0)
 #  41  --arms and --formats: only the arms selected run
+#  42  the device probe names its tier, generic (round 3's G3E: the fake
+#      hip-test, as the library since then, opens unset as fixed), and the
+#      header's device line says generic; a probe that names no tier is
+#      refused (mutant PROBE-GENERIC)
 # and, since send-back 3, scenarios more in cases 2 (a resume of a whole
 # file says nothing torn), 14 (a referee case's flags alone), 16 (a control
 # with no line), 25 (a lane alone that exits 1 with no line), 28 (a tool's
@@ -221,7 +225,7 @@ def progdiff(argv, plants):
 def hiptest(argv, plants):
     pr = ctl().get("probe", {})
     if os.environ.get("CFT_HIP_INFO") == "1" and not pr.get("noinfo"):
-        print(info(pr.get("tier", os.environ.get("CFT_HIP_TIER", "generic"))))
+        print(info(pr.get("tier", os.environ.get("CFT_HIP_TIER") or "fixed")))   # unset: fixed, since G3E
     print("open: ok")
     sys.exit(pr.get("rc", 0))
 def corpus(argv, plants):
@@ -593,6 +597,7 @@ for l in open(sys.argv[1]):
     ok = {'CUDA_VISIBLE_DEVICES': {'1'}, 'CUDA_DEVICE_ORDER': {'PCI_BUS_ID'}}
     if r['tool'] == 'hip-corpus' and a[0] != 'sw': ok.update(CFT_HIP_TIER={'generic', 'fixed'}, CFT_HIP_INFO={'1'})
     if r['tool'] in ('hip-test', 'hip-progdiff'): ok['CFT_HIP_INFO'] = {'1'}
+    if r['tool'] == 'hip-test': ok['CFT_HIP_TIER'] = {'generic'}
     if r['plants'] and r['tool'] == 'hip-fmadiff': ok['CFT_HIP_PLANT'] = {'fixed-rmm', 'fixed-flag', 'fixed-steer', 'fixed-mulsign', 'fixed128-rmm', 'fixed128-flag', 'fixed128-steer', 'fixed128-mulsign'}
     if any(k not in ok or v not in ok[k] for k, v in e.items()) or set(ok) - {'CFT_HIP_TIER', 'CFT_HIP_PLANT'} - set(e): bad.append((r['tool'], a[:2], e))
 print(f'{n} calls, {len(bad)} with another environment', bad[:2]); sys.exit(1 if bad or not n else 0)" "$T/calls.jsonl" > "$T/env.txt" || fail "a tool saw: $(cut -c1-300 "$T/env.txt")"
@@ -924,7 +929,19 @@ c41() {  # --arms and --formats: only the arms selected run (here arm A at fp128
   [ "$got" = "A-fp128-add-edge:0 A-fp128-add-edge:1 " ] || fail "the selection ran $got"
 }
 
-CASES="$CASES c27 c28 c29 c30 c31 c32 c33 c34 c35 c36 c37 c38 c39 c40 c41"
+c42() {  # the device probe names generic (round 3's G3E), and the header says it
+  reset s42; camp s42 plan4.txt; local rc=$?
+  [ $rc = 0 ] || { fail "a run: exit $rc - $(tail -n 1 "$T/run.txt" | cut -c1-200)"; return; }
+  "$PY" -B -c "
+import json, sys
+p = [json.loads(l) for l in open(sys.argv[1])]
+p = [r['env'].get('CFT_HIP_TIER') for r in p if r['tool'] == 'hip-test']
+h = json.load(open(sys.argv[2], encoding='utf-8'))
+print(f'the probe calls with CFT_HIP_TIER {p}; the header: tier {h.get(\"tier\")}, {h[\"info\"][-70:]}')
+sys.exit(0 if p == ['generic'] and h.get('tier') == 'generic' and '; tier generic, ' in h['info'] else 1)"     "$T/calls.jsonl" "$T/s42/campaign.json" > "$T/probe.txt" 2>&1 || fail "$(cut -c1-300 "$T/probe.txt")"
+}
+
+CASES="$CASES c27 c28 c29 c30 c31 c32 c33 c34 c35 c36 c37 c38 c39 c40 c41 c42"
 nf=0; nc=0
 for c in $CASES; do
   nc=$((nc + 1)); why=""
@@ -942,7 +959,7 @@ if [ $MUT = 1 ]; then
            SUMS-ROWS:c30 TOOL-THERE:c31 TREE-COMMIT:c31 PROBE:c31 PROBE-TIER:c31 FX-PROBE:c31 \
            FX-CHUNK-DEVICE:c32 CHUNK-LINE:c32 CORPUS-DEVICE:c32 GEN-RESULT:c32 EDGE-SUMS:c32 \
            FUZZ-DIFF:c14 EDGE-DIFF:c14 EDGE-RECORD:c34 PARSE-REFUSE:c35 HARNESS-FAULT:c36 \
-           COMPARE:c37 RED-RAISE:c3 HOLD-REFUSE:c5 PREFLIGHT-REFUSE:c12; do
+           COMPARE:c37 RED-RAISE:c3 HOLD-REFUSE:c5 PREFLIGHT-REFUSE:c12 PROBE-GENERIC:c42; do
     m=${e%%:*}; c=${e#*:}; nc=$((nc + 1))
     grep -q "# .*CAMPAIGN-$m\$" "$ROOT/verify/hip_campaign.py" || { echo "FAIL  mutant $m: no marked line in the harness"; nf=$((nf + 1)); continue; }
     grep -v "# .*CAMPAIGN-$m\$" "$ROOT/verify/hip_campaign.py" > "$T/mutant.py"

@@ -332,7 +332,12 @@ authority:
     plain nvcc through study GPU-A's header (`hip-nvcc`), and HIP built
     from ROCm's own sources (`hip-source`). Since 2026-11-26 (parcel
     G3D-1) `hip` also reads the tier word of every device line it prints
-    (`tier generic`: the default tier is what it runs), and the GPU
+    (`tier generic`: the default tier was what it ran; since parcel G3E,
+    2026-12-07, which made the fixed tier the default, `hip` names the
+    generic tier instead - `CFT_HIP_TIER=generic` exported after the
+    set-up, and on the probe's and the certificate corpus's own lines -
+    and keeps its meaning, its log line for line the one before but for
+    those two lines and the corpus's one check more), and the GPU
     stages unset `CFT_HIP_TIER` with three more names of
     cert2.ENVIRONMENT_NAMES that a caller's shell could carry into a run
     (`CFT_TRANSCEND_MINPREC`, `XCL_EMULATION_MODE`, `CFT_SEGRUN_PLANT`),
@@ -341,13 +346,18 @@ authority:
     sharing its set-up; for `hip` alone, so `hip-nvcc` and `hip-source`
     have no tier stage) holds the fixed tier the GPU backend's round 3
     put under `CFT_HIP_TIER=fixed` - fp256's and fp128's FMA, ADD, SUB
-    and MUL in `cft_run` and inside programs, a second implementation -
-    on every build. Plants first: round 3's 27, each on its cheapest red
-    and green without it (G3A's and G3A2's fourteen on the elementwise
-    corpora under the tier and on hip-test's `fixed` leg, G3B's thirteen
-    on its `progtier` leg; the cover plants and seqna-aug by the literal
-    test's own sentence, the refuse plants by the route proof alone with
-    the bits green), beside them the differential tools' own plants, the
+    and MUL in `cft_run` and inside programs, a second implementation,
+    the default since G3E - on every build. First the default (G3E):
+    hip-test's `open` leg with `CFT_HIP_TIER` unset, every device line
+    `; tier fixed, `, the stage stopping there if not. Plants next: round
+    3's 28, each on its cheapest red and green without it (G3A's and
+    G3A2's fourteen on the elementwise corpora under the tier and on
+    hip-test's `fixed` leg, G3B's thirteen on its `progtier` leg; the
+    cover plants and seqna-aug by the literal test's own sentence, the
+    refuse plants by the route proof alone with the bits green; G3E's
+    `tier-old-default`, unset opening generic again, on the default leg's
+    command by its count of device lines and on the `fixed` leg's grammar,
+    whose three opens the stage reads by their device lines), beside them the differential tools' own plants, the
     rmm pair at the routines files' ties and on the referee's file, the
     earlier rounds' program plants under the tier, and a stray plant on
     the default build refused by name by each tool. Then the
@@ -358,7 +368,8 @@ authority:
     under each tier, staged and resident, against the software handle; a
     referee whose expected values are the golden model's
     (host/tests/fma_edge_corpus.py's hard classes, under each tier);
-    hip-test's `fixed` and `progtier` legs; and seq_check under the
+    hip-test's `fixed` and `progtier` legs (the `fixed` leg's grammar read:
+    `""` fixed, `generic` generic, `fixed` fixed); and seq_check under the
     tier, the golden model the authority. Every leg names its device and
     its tier, and the stage's last lines print its seconds against its
     ceiling on that device (a NOTE when over, never a FAIL).
@@ -373,7 +384,11 @@ the commit, the device line) is refused by name, a preflight holds the
 lane plants to the stage's own counts first, and the first difference
 stops the run with its case kept and refuses every later start until the
 lead moves `RED.json` aside. Its chunk 0s are held to `HIP_TIER_SUMS`
-(`verify/hip_campaign_sums.txt`, a copy). `verify/test-hip-campaign.sh`
+(`verify/hip_campaign_sums.txt`, a copy). Its device probe names the
+generic tier (`CFT_HIP_TIER=generic`, since parcel G3E made the fixed
+tier the default) and requires `; tier generic, `, as the stages' set-up
+probe does, so that a new state's device line is the proof's states'
+line. `verify/test-hip-campaign.sh`
 is its test with fake tools and no GPU, `--mutants` running each check
 again against a copy of the harness with one marked line deleted; it is
 run by hand and recorded, as `verify/test-hip-stage.sh` is, and no stage

@@ -108,7 +108,9 @@ device lines and the count line verify/run.sh's `hip` stage reads.
 remake's handle at that tier, CFT_HIP_TIER on the tool's line in both
 versions' legs (an inherited one dropped), and holds every device line in
 5c to it; the certificates are held as above, version 2's `env` lines being
-measured lines. Without --tier a remake runs the default tier.
+measured lines. Without --tier a remake runs the default tier: the fixed
+tier since round 3's G3E, the generic tier before it (the tool's build id
+says which source it is); verify/run.sh's `hip` names generic.
 
 `make` writes the corpus again from the recipes below: every image, bank,
 state and certificate, and the manifest. A version-1 certificate is the
@@ -1767,7 +1769,8 @@ DEVICE_SELECTION = ("CFT_HIP_INFO", "CUDA_VISIBLE_DEVICES",
 # --tier (round 3's G3D-2): the tier every remake's handle opens at under
 # --device, CFT_HIP_TIER set on the tool's line in both legs (one inherited
 # is dropped there), and every device line the tool prints (CFT_HIP_INFO=1)
-# held to it in 5c; a remake without --tier runs the default tier.
+# held to it in 5c; a remake without --tier runs the default tier, which is
+# the fixed tier since round 3's G3E (generic before it).
 TIER = None
 DEVICE_CAPS = []        # the device's (max_scratch, seq_features), read once
 DEV_REMADE = []         # remade on the device and held

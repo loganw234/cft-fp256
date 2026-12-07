@@ -50,6 +50,17 @@
 #      tree must (no host/ to copy); with CFT_TRANSCEND_MINPREC taken out
 #      of a copy's unset it FAILS at the environment check, naming it, in
 #      hip and in hip-tier, which share it.
+# Round 3's G3E (the default tier fixed, `hip` naming generic), no GPU:
+#  20. hip_grammar, hip-tier's reading of hip-test's (a), its text taken
+#      from the runner, fed made logs: the three opens as wanted pass and
+#      print what they read; "" opening generic, a marked open with no
+#      device line, the words out of order, and two marks alone each fail;
+#  21. the words the stages hold their tiers by, each on its marked line
+#      of the runner: the probe's CFT_HIP_TIER=generic (HIP-OPEN-PROBE),
+#      hip's export of generic (HIP-TIER-GENERIC), the corpus leg's --tier
+#      generic (HIP-CORPUS-TIER), the default leg's env -u CFT_HIP_TIER
+#      (HIP-TIER-DEFAULT) and the plant's two rows in HIP_TIER_PLANTS; a
+#      copy without each is red, naming it.
 # With --gpu, on a host where the stage runs - HIP_ROOT, HIP_PLATFORM and
 # HIP_DEVICE as for the stage, and ROOT's own top-level entries linked into
 # the scratch tree - each a real build in a run of its own:
@@ -71,24 +82,37 @@
 #      check run under bank-mode through it is green, and the stage FAILS
 #      on that run's missing device line, CFT_HIP_PLANT=bank-mode.
 # Round 3's G3D-1, with --gpu:
-#  15. hip-tier given two plants whose runs are made without them (the
-#      bypass of 6, for a list): fixed-rmm, a lane plant, and fixed-refuse,
-#      a route plant - the stage FAILS naming both, and nothing runs after
-#      the plants;
-#  16. the tier word at the device probe: a copy whose unset leaves out
-#      CFT_HIP_TIER, run with CFT_HIP_TIER=fixed exported - hip FAILS at
-#      the probe, naming it and quoting its line, and nothing runs after;
+#  15. hip-tier given plants whose runs are made without them (the bypass
+#      of 6, for a list): fixed-rmm, a lane plant, and fixed-refuse, a route
+#      plant (and since G3E tier-old-default, on its two rows) - the stage
+#      FAILS naming each, and nothing runs after the plants;
+#  16. the tier word at the device probe (G3E's form): a copy whose probe
+#      (HIP-OPEN-PROBE) leaves out CFT_HIP_TIER=generic, so that it opens
+#      the default, fixed - hip FAILS at the probe, naming it and quoting
+#      its line, and nothing runs after (until G3E this case took the tier
+#      out of the unset and exported fixed: the probe named no tier then);
 #  17. the tier word on a leg: every plant run of hip made under
 #      CFT_HIP_TIER=fixed by its own command (HIP-PLANT-RUN) - the stage
 #      FAILS naming the plant logs whose device lines say fixed;
 #  18. the same tier and CFT_TRANSCEND_MINPREC exported to the real runner,
 #      cut at the plants by 6's bypass of drop-flag: the only failures are
 #      that plant's, and every device line of the stage's log says tier
-#      generic - the unset holds where the legs run;
+#      generic - the unset holds where the legs run (and since G3E hip's
+#      own export of generic follows it);
 #  19. a first chunk that is not the recorded one: hip-tier with its
 #      hip-fmadiff seed changed in a copy (HIP_TIER_FMADIFF_SEED) FAILS
 #      naming each stream whose sums moved, and nothing runs after the
 #      streams.
+# Round 3's G3E, with --gpu:
+#  22. hip without its export of generic (HIP-TIER-GENERIC made a no-op in
+#      a copy): every plant run opens the default, fixed, and the stage
+#      FAILS naming the plant logs whose device lines say fixed, nothing
+#      after the plants;
+#  23. hip-tier's default leg given CFT_HIP_TIER=generic on its line
+#      (HIP-TIER-DEFAULT, in a copy): the stage FAILS at the default,
+#      quoting a device line that says generic, and nothing runs after.
+# HIP_TEST_ONLY="<n> <n> ..." runs only those of the --gpu cases (each a
+# real build); unset, every one.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RUNSH="$ROOT/verify/run.sh"
@@ -99,7 +123,7 @@ trap 'rm -rf "$T"' EXIT
 FAILS=0
 CASES=0
 
-for m in '^# ---- the GPU backend' '^# ---- report' 'HIP-OPEN-PROBE' 'HIP-PLANT-RUN' 'HIP-PLANTS-BUILD' '^stage hip '; do
+for m in '^# ---- the GPU backend' '^# ---- report' 'HIP-OPEN-PROBE' 'HIP-PLANT-RUN' 'HIP-PLANTS-BUILD' '^stage hip '          'HIP-TIER-GENERIC' 'HIP-CORPUS-TIER' 'HIP-TIER-DEFAULT' '^hip_grammar() {'; do
   grep -q "$m" "$RUNSH" || { echo "FAIL  $RUNSH has lost '$m', which this test reads"; exit 1; }
 done
 
@@ -353,6 +377,68 @@ else
   echo "  FAIL  14. the unset by a run: the real runner rc $r0 ($(grep -m1 '^FAIL' "${l0:-/dev/null}" | cut -c1-120)); the copy rc $r1 ($(grep -m1 '^FAIL' "${l1:-/dev/null}" | cut -c1-120)) and hip-tier rc $r2 ($(grep -m1 '^FAIL' "${l2:-/dev/null}" | cut -c1-120))"
 fi
 
+# 20. hip_grammar (round 3's G3E), the runner's own text, fed made logs of
+# hip-test -l fixed: (a)'s mark on stderr before each open, the open's
+# device line next; the main handle's line before them is not (a)'s
+sed -n '/^hip_grammar() {/,/^}/p' "$RUNSH" > "$T/grammar.sh"
+gdev() { printf 'cft hip: hip:0 = %s; this libcft: HIP_ARCH 120, stage 64 MiB; tier %s, fixed kernels 40/40 registers%s\n' "$dev" "$1" "${2:-}"; }
+gmark() { printf 'hip-test: (a) CFT_HIP_TIER="%s": its open'"'"'s CFT_HIP_INFO line next, tier %s wanted\n' "$1" "$2"; }
+{ echo 'libcft build x'; gdev generic; echo fixed; echo '  a plant build; the route probe present; CFT_HIP_PLANT none; CFT_HIP_TIER of the caller unset'
+  gmark "" fixed; gdev fixed ', PLANTS COMPILED IN, CFT_HIP_PLANT=none'; echo 'cft hip: CFT_HIP_CHUNK=64'
+  gmark generic generic; gdev generic; gmark fixed fixed; gdev fixed; echo '12720 checks, 0 failed, 0 NOT RUN'; } > "$T/grammar-good.txt"
+sed 's/; tier fixed, \(fixed kernels 40\/40 registers, PLANTS\)/; tier generic, \1/' "$T/grammar-good.txt" > "$T/grammar-old.txt"
+awk '/CFT_HIP_TIER="generic"/ { print; getline; next } { print }' "$T/grammar-good.txt" > "$T/grammar-noline.txt"
+{ gmark generic generic; gdev generic; gmark "" fixed; gdev fixed; gmark fixed fixed; gdev fixed; } > "$T/grammar-order.txt"
+{ gmark "" fixed; gdev fixed; gmark generic generic; gdev generic; } > "$T/grammar-two.txt"
+grammar() { bash -c '. "$1"; hip_grammar "$2"' _ "$T/grammar.sh" "$T/grammar-$1.txt"; }
+g0=$(grammar good); q0=$?
+g1=$(grammar old); q1=$?
+g2=$(grammar noline); q2=$?
+g3=$(grammar order); q3=$?
+g4=$(grammar two); q4=$?
+CASES=$((CASES + 1))
+if [ "$q0" = 0 ] && [ "$g0" = '(a), its three opens read by their device lines: "" fixed, "generic" generic, "fixed" fixed' ] \
+   && [ "$q1" = 1 ] && [[ $g1 == *'read "" generic, "generic" generic, "fixed" fixed' ]] \
+   && [ "$q2" = 1 ] && [[ $g2 == *'"generic" no device line'* ]] \
+   && [ "$q3" = 1 ] && [[ $g3 == *'read "generic" generic, "" fixed, "fixed" fixed' ]] \
+   && [ "$q4" = 1 ] && [[ $g4 == '(a): 2 open(s) marked, '* ]]; then
+  echo "  ok    20. hip_grammar: the three opens as wanted pass ($g0); \"\" opening generic, a mark with no device line, the words out of order and two marks alone each fail"
+  echo "          $g1"
+else
+  FAILS=$((FAILS + 1))
+  echo "  FAIL  20. hip_grammar: good rc $q0 '$g0'; \"\" generic rc $q1 '$g1'; no line rc $q2 '$g2'; out of order rc $q3 '$g3'; two rc $q4 '$g4'"
+fi
+
+# 21. the words the stages hold their tiers by (round 3's G3E), each on its
+# marked line, and a copy without each red, naming it
+tierwords() {  # <runner>: the words it lacks, by their markers
+  local out=""
+  grep 'HIP-OPEN-PROBE' "$1" | grep -q ' CFT_HIP_TIER=generic "\$H/hip-test" hip:0 -l open;' || out="$out HIP-OPEN-PROBE"
+  grep 'HIP-TIER-GENERIC' "$1" | grep -qx '  export CFT_HIP_TIER=generic    # HIP-TIER-GENERIC' || out="$out HIP-TIER-GENERIC"
+  grep 'HIP-CORPUS-TIER' "$1" | grep -q -- '--device hip:0 --tier generic); rc=' || out="$out HIP-CORPUS-TIER"
+  grep 'HIP-TIER-DEFAULT' "$1" | grep -q ' env -u CFT_HIP_TIER CFT_HIP_INFO=1 "\$H/hip-test" hip:0 -l open;' || out="$out HIP-TIER-DEFAULT"
+  sed -n '/^HIP_TIER_PLANTS="$/,/^"$/p' "$1" | grep -qx 'tier-old-default default open' || out="$out default-row"
+  sed -n '/^HIP_TIER_PLANTS="$/,/^"$/p' "$1" | grep -qx 'tier-old-default leg-fixed-default fp256' || out="$out leg-row"
+  echo "${out# }"
+}
+w0=$(tierwords "$RUNSH")
+sed '/HIP-OPEN-PROBE/s/ CFT_HIP_TIER=generic / /' "$RUNSH" > "$T/tw-probe.sh"
+sed '/HIP-TIER-GENERIC/s/^  export CFT_HIP_TIER=generic /  : /' "$RUNSH" > "$T/tw-export.sh"
+sed '/HIP-CORPUS-TIER/s/ --tier generic)/)/' "$RUNSH" > "$T/tw-corpus.sh"
+sed '/HIP-TIER-DEFAULT/s/ env -u CFT_HIP_TIER / env CFT_HIP_TIER=generic /' "$RUNSH" > "$T/tw-default.sh"
+sed '/^tier-old-default default open$/d' "$RUNSH" > "$T/tw-row1.sh"
+sed '/^tier-old-default leg-fixed-default fp256$/d' "$RUNSH" > "$T/tw-row2.sh"
+w1=$(tierwords "$T/tw-probe.sh"); w2=$(tierwords "$T/tw-export.sh"); w3=$(tierwords "$T/tw-corpus.sh")
+w4=$(tierwords "$T/tw-default.sh"); w5=$(tierwords "$T/tw-row1.sh"); w6=$(tierwords "$T/tw-row2.sh")
+CASES=$((CASES + 1))
+if [ -z "$w0" ] && [ "$w1" = HIP-OPEN-PROBE ] && [ "$w2" = HIP-TIER-GENERIC ] && [ "$w3" = HIP-CORPUS-TIER ] \
+   && [ "$w4" = HIP-TIER-DEFAULT ] && [ "$w5" = default-row ] && [ "$w6" = leg-row ]; then
+  echo "  ok    21. the probe names generic, hip exports it, the corpus leg names it, the default leg unsets the variable, the plant's two rows are in the table; a copy without each is red, naming it"
+else
+  FAILS=$((FAILS + 1))
+  echo "  FAIL  21. the tier words: the runner lacks '$w0' (none wanted); the copies lack '$w1', '$w2', '$w3', '$w4', '$w5', '$w6' (each its own marker wanted)"
+fi
+
 if [ "$GPU" = 1 ]; then
   echo "== the failures (a copy of the runner; ROOT links this tree's own entries; real builds)"
   # A tree whose entries are this one's, but for verify/, which holds the copy.
@@ -373,8 +459,18 @@ echo 'cft_open("hip:0"): no such device - cft_open: hip:0 names GPU 0, and the H
 exit 2
 EOF
   chmod +x "$T/stub-hip-test"
+  # sel <n>: whether the case runs - every one, or those HIP_TEST_ONLY names
+  # (round 3's G3E: each case is a real build, minutes on a GPU); a case
+  # left out is named NOT RUN, and counted in no total
+  sel() {
+    [ -z "${HIP_TEST_ONLY:-}" ] && return 0
+    case " $HIP_TEST_ONLY " in *" $1 "*) return 0;; esac
+    echo "  NOT RUN  $1. (HIP_TEST_ONLY=\"$HIP_TEST_ONLY\")"
+    return 1
+  }
 
   # 5. the lister shows the GPU, the runtime (a stub) sees none
+  if sel 5; then
   link_tree "$T/zero"
   mkhip "$T/zero" HIP-OPEN-PROBE \
     '  hip_cmd "$L/open.txt" env CFT_HIP_INFO=1 "$HIP_TEST_STUB" hip:0 -l open; rc=$?    # the control: the probe is a stub' || exit 1
@@ -394,9 +490,11 @@ EOF
     [ -n "$log" ] && tail -n 20 "$log" | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
   fi
+  fi
 
   # 6. a plant whose run is made without it
   pl=${HIP_TEST_BYPASS:-drop-flag}
+  if sel 6; then
   link_tree "$T/bypass"
   mkhip "$T/bypass" HIP-PLANT-RUN \
     '  if [ "$pl" = "$HIP_TEST_BYPASS" ]; then "$@" > "$out" 2>&1; rc=$?; else CFT_HIP_PLANT=$pl "$@" > "$out" 2>&1; rc=$?; fi    # the control: one plant not set' || exit 1
@@ -415,6 +513,7 @@ EOF
     echo "  FAIL  6. plant $pl run without its plant: rc $RC, $VERDICT"
     [ -n "$log" ] && tail -n 25 "$log" | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
+  fi
   fi
 
   # 7 and 8: the same, for one of round 2's plants each, a run each
@@ -440,12 +539,13 @@ EOF
       [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
     fi
   }
-  bypass 7 full-refuse "the route proof alone, on both sides" || exit 1
-  bypass 8 aug-flags "hip-test's count of failed checks" || exit 1
+  if sel 7; then bypass 7 full-refuse "the route proof alone, on both sides" || exit 1; fi
+  if sel 8; then bypass 8 aug-flags "hip-test's count of failed checks" || exit 1; fi
 
   # 9. the plants' build cut back to its two tools: the plants' copy keeps
   # the default build's library, through which a Python check under a plant
   # is green - the stage must FAIL on the device line that does not name it
+  if sel 9; then
   link_tree "$T/nolib"
   mkhip "$T/nolib" HIP-PLANTS-BUILD \
     '  pt=(hip-corpus hip-test)    # the control: the plants build their two tools alone' || exit 1
@@ -465,42 +565,52 @@ EOF
     [ -n "$log" ] && tail -n 25 "$log" | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
   fi
+  fi
 
   # round 3's G3D-1: 15 to 19
   # the bypass of 6 for a list of plants, by name (HIP_TEST_BYPASS)
   bplist='  case " $HIP_TEST_BYPASS " in *" $pl "*) "$@" > "$out" 2>&1; rc=$?;; *) CFT_HIP_PLANT=$pl "$@" > "$out" 2>&1; rc=$?;; esac    # the control: the named plants not set'
-  # 15. hip-tier: a lane plant and a route plant, each run made without it
+  # 15. hip-tier: a lane plant and a route plant, each run made without it,
+  # and (round 3's G3E) tier-old-default on its two rows: the default leg's
+  # command, read by its device lines, and the fixed leg's (a)
+  if sel 15; then
   link_tree "$T/tbypass"
   mkhip "$T/tbypass" HIP-PLANT-RUN "$bplist" || exit 1
   t0=$(date +%s)
-  gotier "$T/tbypass" tbypass HIP_TEST_BYPASS="fixed-rmm fixed-refuse"
+  gotier "$T/tbypass" tbypass HIP_TEST_BYPASS="fixed-rmm fixed-refuse tier-old-default"
   log=$(stagelog "$T/tbypass" hip-tier)
   CASES=$((CASES + 1))
   if [ "$RC" = 1 ] && [ "$VERDICT" = "$FAIL1" ] && [ -n "$log" ] \
      && grep -q '^FAIL  plant fixed-rmm did not turn its check red' "$log" \
      && grep -q '^FAIL  plant fixed-refuse did not turn its check red' "$log" \
+     && grep -q '^FAIL  plant tier-old-default did not turn its check red: hip-test hip:0 -l open, CFT_HIP_TIER unset - 0 of its [1-9][0-9]* device lines say another tier than fixed' "$log" \
+     && grep -q '^FAIL  plant tier-old-default did not turn its check red: hip-test hip:0 -l fixed -f fp256 - .*, and 0 of its 0 printed failures are (a).s tier line for "".*, and the stage reads (a).s opens as wanted' "$log" \
      && grep -q '^FAIL  the plants: a check a plant cannot turn red proves nothing' "$log" \
      && ! grep -q '^== the differential streams' "$log"; then
-    echo "  ok    15. hip-tier: fixed-rmm (a lane plant) and fixed-refuse (a route plant) run without their plants: FAIL naming both, no leg after the plants ($(( $(date +%s) - t0 )) s)"
-    grep '^FAIL  plant fixed-r' "$log" | cut -c1-220 | sed 's/^/          /'
+    echo "  ok    15. hip-tier: fixed-rmm (a lane plant), fixed-refuse (a route plant) and tier-old-default (G3E's, on its two rows) run without their plants: FAIL naming each, no leg after the plants ($(( $(date +%s) - t0 )) s)"
+    grep '^FAIL  plant fixed-r\|^FAIL  plant tier-old-default' "$log" | cut -c1-220 | sed 's/^/          /'
   else
     FAILS=$((FAILS + 1))
     echo "  FAIL  15. hip-tier's plants run without them: rc $RC, $VERDICT"
     [ -n "$log" ] && tail -n 25 "$log" | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
   fi
+  fi
 
-  # 16. the device probe's tier word: the unset without the tier, the tier exported
+  # 16. the device probe's tier word: the probe without CFT_HIP_TIER=generic
+  # opens the default, fixed (round 3's G3E; until then the probe named no
+  # tier, and this case took the tier out of the unset and exported fixed)
+  if sel 16; then
   link_tree "$T/notier"
-  mkhip "$T/notier" 'unset CFT_DIVSQRT_FULL' "$(grep '^  unset CFT_DIVSQRT_FULL ' "$RUNSH" | sed 's/ CFT_HIP_TIER / /')" || exit 1
+  mkhip "$T/notier" HIP-OPEN-PROBE "$(grep 'HIP-OPEN-PROBE' "$RUNSH" | sed 's/ CFT_HIP_TIER=generic / /')" || exit 1
   t0=$(date +%s)
-  go "$T/notier" notier CFT_HIP_TIER=fixed
+  go "$T/notier" notier
   log=$(stagelog "$T/notier" hip)
   CASES=$((CASES + 1))
   if [ "$RC" = 1 ] && [ "$VERDICT" = "$FAIL1" ] && [ -n "$log" ] \
-     && grep -q '^FAIL  the device probe (hip-test hip:0 -l open, no tier set by this stage) does not say tier generic: cft hip: hip:0 = .*; tier fixed, ' "$log" \
+     && grep -q '^FAIL  the device probe (hip-test hip:0 -l open, CFT_HIP_TIER=generic on its line) does not say tier generic: cft hip: hip:0 = .*; tier fixed, ' "$log" \
      && ! grep -q '^== plants' "$log"; then
-    echo "  ok    16. the unset without CFT_HIP_TIER, the tier exported: FAIL at the device probe, naming it and quoting its line, nothing after it ($(( $(date +%s) - t0 )) s)"
+    echo "  ok    16. the probe without CFT_HIP_TIER=generic, which opens the default: FAIL at the device probe, naming it and quoting its line, nothing after it ($(( $(date +%s) - t0 )) s)"
     grep -m1 '^FAIL  the device probe' "$log" | cut -c1-200 | sed 's/^/          /'
   else
     FAILS=$((FAILS + 1))
@@ -508,8 +618,10 @@ EOF
     [ -n "$log" ] && tail -n 20 "$log" | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
   fi
+  fi
 
   # 17. a leg's own command setting the tier: every plant run of hip under it
+  if sel 17; then
   link_tree "$T/legtier"
   mkhip "$T/legtier" HIP-PLANT-RUN \
     '  CFT_HIP_TIER=fixed CFT_HIP_PLANT=$pl "$@" > "$out" 2>&1; rc=$?    # the control: each plant run made under the fixed tier' || exit 1
@@ -529,8 +641,10 @@ EOF
     [ -n "$log" ] && tail -n 20 "$log" | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
   fi
+  fi
 
   # 18. the real runner under an exported tier and CFT_TRANSCEND_MINPREC, cut at the plants
+  if sel 18; then
   link_tree "$T/heldtier"
   mkhip "$T/heldtier" HIP-PLANT-RUN \
     '  if [ "$pl" = "$HIP_TEST_BYPASS" ]; then "$@" > "$out" 2>&1; rc=$?; else CFT_HIP_PLANT=$pl "$@" > "$out" 2>&1; rc=$?; fi    # the control: one plant not set' || exit 1
@@ -549,8 +663,10 @@ EOF
     echo "  FAIL  18. the unset under an exported tier: rc $RC, $VERDICT; $ng of $nd device lines say tier generic; FAIL lines: $(grep -c '^FAIL  ' "${log:-/dev/null}") (2 wanted)"
     [ -n "$log" ] && grep '^FAIL  ' "$log" | head -n 8 | sed 's/^/          | /'
   fi
+  fi
 
   # 19. a stream that is not the recorded one: hip-tier's hip-fmadiff seed moved
+  if sel 19; then
   link_tree "$T/seed"
   mkhip "$T/seed" 'HIP_TIER_FMADIFF_SEED=' 'HIP_TIER_FMADIFF_SEED=20261111' || exit 1
   t0=$(date +%s)
@@ -569,8 +685,54 @@ EOF
     [ -n "$log" ] && grep '^FAIL  ' "$log" | head -n 6 | cut -c1-200 | sed 's/^/          | /'
     [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
   fi
+  fi
+
+  # round 3's G3E: 22 and 23
+  # 22. hip without its export of generic: its runs open the default, fixed
+  if sel 22; then
+  link_tree "$T/noexport"
+  mkhip "$T/noexport" HIP-TIER-GENERIC '  :    # the control: no tier exported, so every run opens the default' || exit 1
+  t0=$(date +%s)
+  go "$T/noexport" noexport
+  log=$(stagelog "$T/noexport" hip)
+  CASES=$((CASES + 1))
+  if [ "$RC" = 1 ] && [ "$VERDICT" = "$FAIL1" ] && [ -n "$log" ] \
+     && grep -q '^  FAIL  plants, plant-flip: 1 of its 1 device lines say another tier than generic, which this leg runs: cft hip: hip:0 = .*; tier fixed, ' "$log" \
+     && grep -q '^FAIL  plant-flip: a device line says another tier than generic' "$log" \
+     && grep -q '^FAIL  the plants: a check a plant cannot turn red proves nothing' "$log" \
+     && ! grep -q '^== corpora' "$log"; then
+    echo "  ok    22. hip without its export of generic: FAIL naming the plant logs whose lines say fixed, the default ($(grep -c '^FAIL  plant-.*: a device line says another tier than generic' "$log") of them; $(( $(date +%s) - t0 )) s)"
+    grep -m1 '^  FAIL  plants, plant-flip: ' "$log" | cut -c1-200 | sed 's/^/          /'
+  else
+    FAILS=$((FAILS + 1))
+    echo "  FAIL  22. hip without its export of generic: rc $RC, $VERDICT"
+    [ -n "$log" ] && grep '^FAIL  ' "$log" | head -n 6 | cut -c1-200 | sed 's/^/          | /'
+    [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
+  fi
+  fi
+
+  # 23. hip-tier's default leg made to name generic: red at the default
+  if sel 23; then
+  link_tree "$T/notdefault"
+  mkhip "$T/notdefault" HIP-TIER-DEFAULT "$(grep 'HIP-TIER-DEFAULT' "$RUNSH" | sed 's/ env -u CFT_HIP_TIER / env CFT_HIP_TIER=generic /')" || exit 1
+  t0=$(date +%s)
+  gotier "$T/notdefault" notdefault
+  log=$(stagelog "$T/notdefault" hip-tier)
+  CASES=$((CASES + 1))
+  if [ "$RC" = 1 ] && [ "$VERDICT" = "$FAIL1" ] && [ -n "$log" ] \
+     && grep -q '^FAIL  the default: hip-test hip:0 -l open with CFT_HIP_TIER unset exited 0, and 0 of its [1-9][0-9]* device lines say tier fixed, the default since round 3.s G3E.*: cft hip: hip:0 = .*; tier generic, ' "$log" \
+     && ! grep -q '^== plants' "$log"; then
+    echo "  ok    23. hip-tier's default leg given CFT_HIP_TIER=generic: FAIL at the default, quoting a line that says generic, nothing after it ($(( $(date +%s) - t0 )) s)"
+    grep -m1 '^FAIL  the default' "$log" | cut -c1-200 | sed 's/^/          /'
+  else
+    FAILS=$((FAILS + 1))
+    echo "  FAIL  23. hip-tier's default leg: rc $RC, $VERDICT"
+    [ -n "$log" ] && tail -n 20 "$log" | sed 's/^/          | /'
+    [ -z "$log" ] && tail -n 20 "$OUT" | sed 's/^/          | /'
+  fi
+  fi
 fi
 
 echo
-echo "test-hip-stage: $CASES cases, $FAILS failed$([ "$GPU" = 1 ] || echo "; the failures (5 to 9 and 15 to 19) need --gpu on a host where the stage runs")"
+echo "test-hip-stage: $CASES cases, $FAILS failed$([ "$GPU" = 1 ] || echo "; the failures (5 to 9, 15 to 19, 22 and 23) need --gpu on a host where the stage runs")"
 [ "$FAILS" -eq 0 ]

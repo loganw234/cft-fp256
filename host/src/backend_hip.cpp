@@ -25,7 +25,8 @@
  * cft_sf_compute for an element, cft_sf_compute's ADD and MAX for a node
  * of the reduction tree, seq_exec.h's four per-lane functions and
  * seq_run_block for a program lane. Nothing of a run is re-expressed on
- * the generic tier, the default.
+ * the generic tier (CFT_HIP_TIER=generic; the default was generic until
+ * round 3's G3E, and is the fixed tier, below, since).
  * The pattern is host/tools/hip_unit.py's unit, which compiles the same
  * three files the same way as a check (make HIP=1 hip-unit).
  *
@@ -85,15 +86,17 @@
  * The fixed tier (round 3's G3A)
  * ---------------------------------------------------------------
  *
- * A handle opened with CFT_HIP_TIER=fixed runs cft_run's fp256 FMA, ADD,
- * SUB and MUL - and nothing else - through k_run256, on fma256_fixed.h: a
- * SECOND IMPLEMENTATION of the FMA, written for a GPU on fixed-size limbs
- * (study GPU-A's), not libcft's arithmetic, so its agreement with it is
- * evidence by test, not a proof. ADD, SUB and MUL are the FMA with steered
- * operands, libcft's own identities on the encodings (fx256_steer). Unset
- * or empty, CFT_HIP_TIER is the default, generic: libcft's own code on
- * every call, as above. "generic" and "fixed" are its only values; any
- * other is refused at open by name. Which calls take the fixed kernel is
+ * A handle on the fixed tier runs cft_run's fp256 FMA, ADD, SUB and MUL -
+ * and nothing else - through k_run256, on fma256_fixed.h: a SECOND
+ * IMPLEMENTATION of the FMA, written for a GPU on fixed-size limbs (study
+ * GPU-A's), not libcft's arithmetic, so its agreement with it is evidence
+ * by test, not a proof. ADD, SUB and MUL are the FMA with steered
+ * operands, libcft's own identities on the encodings (fx256_steer). Since
+ * round 3's G3E the fixed tier is the DEFAULT: CFT_HIP_TIER unset or empty
+ * opens it, as CFT_HIP_TIER=fixed does (before G3E, unset was generic).
+ * CFT_HIP_TIER=generic opens the generic tier - libcft's own code on every
+ * call, as above - one switch away. Its only values are "generic" and
+ * "fixed"; any other is refused by name. Which calls take the fixed kernel is
  * decided in one place, fixed_covers, at run_impl's one launch; everything
  * else on a fixed-tier handle - the other formats and opcodes, the
  * reduction's ADD nodes, the augmented calls - runs the generic code; since
@@ -105,7 +108,8 @@
  * are one code path for both kernels. The tier is not a capability
  * (cft_get_caps says nothing of it: both tiers honour one contract) and
  * needs no ABI: a certificate's env line records CFT_HIP_TIER where it is
- * set, and cft_build_id() names the source that fixes what unset means.
+ * set, and cft_build_id() names the source that fixes what unset means
+ * (fixed from G3E's commit on, generic before it).
  * CFT_HIP_INFO's line names the tier and the fixed kernel's registers and
  * local bytes.
  *
@@ -306,6 +310,10 @@
  *   seqfx128-mulsign  MUL's zero addend always +0 in the fp128 fixed ALU
  *   seqfx128-cover    seq_route answers k_seq_fx128 at every format
  *   seqfx128-refuse   no fp128 program taking k_seq_fx128: the probe alone
+ *   (round 3's G3E: its plant here, bit 52; it acts on the tier's reading
+ *   at open alone, so a tier named on the variable is the control)
+ *   tier-old-default  CFT_HIP_TIER unset or empty opens the generic tier, the
+ *                     default before G3E; "generic" and "fixed" as named
  *
  * CFT_HIP_CHUNK=<n> (a multiple of 8, 8 to 2^30) fixes the chunk: n
  * elements a run, the largest power of two not above n a reduction's
@@ -474,6 +482,8 @@ enum : uint64_t {
     PL_SEQFX128_RMM = 1ull << 46, PL_SEQFX128_FLAG = 1ull << 47,
     PL_SEQFX128_STEER = 1ull << 48, PL_SEQFX128_MULSIGN = 1ull << 49,
     PL_SEQFX128_COVER = 1ull << 50, PL_SEQFX128_REFUSE = 1ull << 51,
+    /* round 3's G3E: its plant here, bit 52 */
+    PL_TIER_OLD_DEFAULT = 1ull << 52,
 };
 #endif
 
@@ -929,8 +939,9 @@ struct Dev {
     size_t prog_chunk = PROG_CHUNK_START;
     hipFuncAttributes fa_run, fa_level, fa_seq, fa_aug;
     /* round 3's G3A: the element path's tier, and k_run256's attributes,
-     * read at open beside the four */
-    int tier = TIER_GENERIC;
+     * read at open beside the four; the default fixed since round 3's G3E
+     * (cft_open sets it from CFT_HIP_TIER) */
+    int tier = TIER_FIXED;
     hipFuncAttributes fa_run256;
     /* round 3's G3A2: k_run128's attributes, read at open beside the five */
     hipFuncAttributes fa_run128;
@@ -2671,6 +2682,8 @@ const struct {
     {"seqfx128-mulsign", PL_SEQFX128_MULSIGN},
     {"seqfx128-cover", PL_SEQFX128_COVER},
     {"seqfx128-refuse", PL_SEQFX128_REFUSE},
+    /* round 3's G3E: its plant here, bit 52 */
+    {"tier-old-default", PL_TIER_OLD_DEFAULT},
 };
 
 /* CFT_HIP_PLANT and CFT_HIP_CHUNK, read at open; a value that is not
@@ -2899,40 +2912,51 @@ int open_impl(const char *artifact, int index, void **out, uint32_t *format_mask
             return CFT_ERR_INVALID_ARGUMENT;
         }
         /* round 3's G3A: CFT_HIP_TIER, read at open in every build. Unset or
-         * empty is the default, generic; exactly "generic" or "fixed"
-         * chooses; anything else is refused by name - a typo read as the
-         * default would be a check that could not fail. The fixed tier's
-         * header states binary256's constants, held here to the library's
-         * own descriptor (fx256_matches); since round 3's G3A2 the fp128
-         * header's too (fx128_matches), each refused by name. */
+         * empty is the default - since round 3's G3E the FIXED tier, generic
+         * before it; exactly "generic" or "fixed" chooses; anything else is
+         * refused by name - a typo read as the default would be a check that
+         * could not fail. The fixed tier's header states binary256's
+         * constants, held here to the library's own descriptor
+         * (fx256_matches); since round 3's G3A2 the fp128 header's too
+         * (fx128_matches), each refused by name - at every open of the
+         * default too since G3E, CFT_HIP_TIER=generic named as the way round. */
         const char *tv = std::getenv("CFT_HIP_TIER");
+        D->tier = TIER_FIXED;
+#ifdef CFT_HIP_PLANTS
+        if (D->plant & PL_TIER_OLD_DEFAULT)
+            D->tier = TIER_GENERIC;     /* tier-old-default: unset or empty is generic */
+#endif
         if (tv && *tv) {
             if (!std::strcmp(tv, "fixed")) {
                 D->tier = TIER_FIXED;
-            } else if (std::strcmp(tv, "generic")) {
+            } else if (!std::strcmp(tv, "generic")) {
+                D->tier = TIER_GENERIC;
+            } else {
                 set_err(fmt_str("cft_open: %s: CFT_HIP_TIER=\"%s\": expected generic "
-                                "(libcft's own arithmetic, the default) or fixed (cft_run's "
-                                "and, through the executor's lane ALU, programs' fp256 and "
-                                "fp128 FMA, ADD, SUB and MUL on fma256_fixed.h and "
-                                "fma128_fixed.h, a second implementation); unset it, or set "
-                                "it empty, for the default, generic", artifact, tv));
+                                "(libcft's own arithmetic) or fixed (cft_run's and, through "
+                                "the executor's lane ALU, programs' fp256 and fp128 FMA, ADD, "
+                                "SUB and MUL on fma256_fixed.h and fma128_fixed.h, a second "
+                                "implementation; the default); unset it, or set it empty, "
+                                "for the default, fixed", artifact, tv));
                 delete D;
                 return CFT_ERR_INVALID_ARGUMENT;
             }
         }
+        const char *const tnm = tv && *tv ? "CFT_HIP_TIER=fixed"
+                                          : "CFT_HIP_TIER unset or empty, the default";
         if (D->tier == TIER_FIXED && !fx256_matches(&cft_sf_formats[3])) {
-            set_err(fmt_str("cft_open: %s: CFT_HIP_TIER=fixed, and fma256_fixed.h's "
+            set_err(fmt_str("cft_open: %s: the fixed tier (%s), and fma256_fixed.h's "
                             "binary256 constants are not this libcft's format table's "
                             "(fx256_matches) - a defect in libcft; CFT_HIP_TIER=generic "
-                            "opens it with libcft's own arithmetic", artifact));
+                            "opens it with libcft's own arithmetic", artifact, tnm));
             delete D;
             return CFT_ERR_INTERNAL;
         }
         if (D->tier == TIER_FIXED && !fx128_matches(&cft_sf_formats[2])) {
-            set_err(fmt_str("cft_open: %s: CFT_HIP_TIER=fixed, and fma128_fixed.h's "
+            set_err(fmt_str("cft_open: %s: the fixed tier (%s), and fma128_fixed.h's "
                             "binary128 constants are not this libcft's format table's "
                             "(fx128_matches) - a defect in libcft; CFT_HIP_TIER=generic "
-                            "opens it with libcft's own arithmetic", artifact));
+                            "opens it with libcft's own arithmetic", artifact, tnm));
             delete D;
             return CFT_ERR_INTERNAL;
         }

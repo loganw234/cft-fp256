@@ -134,7 +134,13 @@
  *   (round 3's G3A: its legs here)
  *   fixed     the fixed tier (CFT_HIP_TIER): (a) "", generic and fixed open
  *             and Fixed, FIXED, " fixed", "fixed ", 1, both and gen are
- *             refused by name with no handle; (b) fp256 FMA, ADD, SUB and
+ *             refused by name with no handle; since round 3's G3E each of
+ *             the three opens has its tier read - "" fixed (the default),
+ *             generic generic, fixed fixed: a line on stderr before each
+ *             (stdout flushed first), its CFT_HIP_INFO line next on the same
+ *             stream (CFT_HIP_INFO=1 for the three), which the caller reads
+ *             (verify/run.sh's hip_grammar), and in a plant build the probe's
+ *             tier after one fp256 FMA on the handle, a check; (b) fp256 FMA, ADD, SUB and
  *             MUL at every attribute on a fixed-tier handle against the
  *             software handle, bits and flags - a call a case over a pool
  *             of every class the FMA's rules part (signed zeros,
@@ -192,6 +198,16 @@
  *             never the library's seq_route; failures counted by format;
  *             and (f) a default build with CFT_HIP_PLANT set refused by
  *             name, exit 2, no check counted.
+ *
+ * The tier (round 3's G3E): every leg but fixed and progtier opens hip:N
+ * with the caller's environment, so it runs at the caller's CFT_HIP_TIER -
+ * unset or empty, the default, which is the fixed tier since G3E (generic
+ * before it). Where that moves what a leg tests (cft_run's and programs'
+ * fp128 and fp256 FMA, ADD, SUB and MUL: compose, two, indexed, depth,
+ * divsqrt), the caller chooses: verify/run.sh's `hip` names generic for
+ * every leg it runs and holds each leg's device lines to it. fixed and
+ * progtier open their own handles at each tier by name and restore the
+ * caller's value after.
  *
  * Every check counts; a NOT RUN line names what did not run and why; the
  * last line says how many checks failed. Exit 0 only when none did.
@@ -3835,12 +3851,18 @@ static void fx_resident(const char *artifact, cft_device *hf, cft_device *sw, in
     } else {
         cft_device *h = NULL;
         cft_status st;
+        /* round 3's G3E: the caller's tier restored after, not unset - unset
+         * is the default, fixed, not what the caller set */
+        const char *tw = getenv("CFT_HIP_TIER");
+        char tkeep[64] = "";
+        if (tw)
+            snprintf(tkeep, sizeof tkeep, "%s", tw);
         rb_free(&A); rb_free(&B); rb_free(&C); rb_free(&D);
         put_env("CFT_HIP_PLANT", "fail-launch");
         put_env("CFT_HIP_TIER", "fixed");
         st = cft_open(artifact, 0, &h);
         put_env("CFT_HIP_PLANT", NULL);
-        put_env("CFT_HIP_TIER", NULL);
+        put_env("CFT_HIP_TIER", tw ? tkeep : NULL);
         CHECK(st == CFT_OK, "open with fail-launch under the fixed tier: %s", cft_last_error());
         if (h && rb_alloc(h, &A, bytes) && rb_alloc(h, &B, bytes) && rb_alloc(h, &C, bytes) &&
             rb_alloc(h, &D, bytes)) {
@@ -3912,13 +3934,47 @@ static void leg_fixed(const char *artifact, cft_device *sw, int only_fmt)
     printf("  a %s build; the route probe %s; CFT_HIP_PLANT %s; CFT_HIP_TIER of the caller %s\n",
            plant_build ? "plant" : "default", fx_probe ? "present" : "absent",
            keepp[0] ? keepp : "unset", was ? keep : "unset");
-    /* (a) the grammar: three spellings open, seven are refused by name */
-    for (k = 0; k < 3; k++) {
-        put_env("CFT_HIP_TIER", ok[k]);
-        CHECK(cft_open(artifact, 0, &h) == CFT_OK, "CFT_HIP_TIER=\"%s\": %s", ok[k],
-              cft_last_error());
-        cft_close(h);
-        h = NULL;
+    /* (a) the grammar: three spellings open, seven are refused by name.
+     * Round 3's G3E: each of the three opens' tier read - "" is the default,
+     * fixed since G3E. Its CFT_HIP_INFO line (CFT_HIP_INFO=1 for the three)
+     * follows a line of this leg's on stderr, stdout flushed first so that
+     * no line of either stream splits the other's, and the caller holds the
+     * pair (verify/run.sh's hip_grammar); in a plant build the probe's tier
+     * after one fp256 FMA on the handle is a check here too. */
+    {
+        static const int want_tier[3] = {1, 0, 1};   /* the probe's 1 fixed, 0 generic */
+        const char *wi = getenv("CFT_HIP_INFO");
+        char keepi[16] = "";
+        if (wi)
+            snprintf(keepi, sizeof keepi, "%s", wi);
+        put_env("CFT_HIP_INFO", "1");
+        for (k = 0; k < 3; k++) {
+            cft_status st;
+            put_env("CFT_HIP_TIER", ok[k]);
+            fflush(stdout);
+            fprintf(stderr, "hip-test: (a) CFT_HIP_TIER=\"%s\": its open's CFT_HIP_INFO line "
+                    "next, tier %s wanted\n", ok[k], want_tier[k] ? "fixed" : "generic");
+            fflush(stderr);
+            st = cft_open(artifact, 0, &h);
+            CHECK(st == CFT_OK, "CFT_HIP_TIER=\"%s\": %s", ok[k], cft_last_error());
+            if (st == CFT_OK && fx_probe) {
+                uint64_t v[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+                uint32_t fl = 0;
+                const cft_status sr = cft_run(h, CFT_FMA, CFT_FP256, CFT_RNE, fx_pl, fx_pl + 32,
+                                              fx_pl + 64, fx_dh, 1, &fl, NULL);
+                const int np = fx_probe(v, 8);
+                CHECK(sr == CFT_OK && np == 8 && v[1] == (uint64_t)CFT_FMA &&
+                      v[2] == (uint64_t)CFT_FP256 && v[3] == 1 &&
+                      v[4] == (uint64_t)want_tier[k],
+                      "(a) CFT_HIP_TIER=\"%s\": after one fp256 FMA on its handle (%s) the probe "
+                      "says tier %llu (%s), tier %d (%s) wanted", ok[k], cft_strerror(sr),
+                      (unsigned long long)v[4], v[4] ? "fixed" : "generic", want_tier[k],
+                      want_tier[k] ? "fixed" : "generic");
+            }
+            cft_close(h);
+            h = NULL;
+        }
+        put_env("CFT_HIP_INFO", wi ? keepi : NULL);
     }
     for (k = 0; k < 7; k++) {
         cft_status st;
@@ -3939,8 +3995,10 @@ static void leg_fixed(const char *artifact, cft_device *sw, int only_fmt)
     put_env("CFT_HIP_TIER", "fixed");
     CHECK(cft_open(artifact, 0, &hf) == CFT_OK, "the fixed handle: %s", cft_last_error());
     put_env("CFT_HIP_TIER", was ? keep : NULL);
-    printf("  (a) \"\", generic and fixed open; Fixed, FIXED, \" fixed\", \"fixed \", 1, both "
-           "and gen are refused by name, no handle left\n");
+    printf("  (a) \"\", generic and fixed open (their tiers: %s); Fixed, FIXED, \" fixed\", "
+           "\"fixed \", 1, both and gen are refused by name, no handle left\n",
+           fx_probe ? "the probe's, checked above, and their CFT_HIP_INFO lines on stderr"
+                    : "their CFT_HIP_INFO lines on stderr, for the caller to read");
     if (hg && hf) {
         /* (b) the class, and its controls; since round 3's G3A2 fp128 is a
          * covered format, its class on the fixed handle at G3A's place for
@@ -4606,12 +4664,18 @@ static void pt_resident(const char *artifact, cft_device *hf, cft_device *sw, in
         cft_status st;
         char msg[300];
         const size_t bytes = pt_one(img, fmt, CFT_FMA, CFT_RNE);
+        /* round 3's G3E: the caller's tier restored after, not unset - unset
+         * is the default, fixed, not what the caller set */
+        const char *tw = getenv("CFT_HIP_TIER");
+        char tkeep[64] = "";
+        if (tw)
+            snprintf(tkeep, sizeof tkeep, "%s", tw);
         rb_free(&A); rb_free(&B); rb_free(&C); rb_free(&D);
         put_env("CFT_HIP_PLANT", "fail-launch");
         put_env("CFT_HIP_TIER", "fixed");
         st = cft_open(artifact, 0, &h);
         put_env("CFT_HIP_PLANT", NULL);
-        put_env("CFT_HIP_TIER", NULL);
+        put_env("CFT_HIP_TIER", tw ? tkeep : NULL);
         CHECK(st == CFT_OK, "open with fail-launch under the fixed tier: %s", cft_last_error());
         if (h && rb_alloc(h, &A, n * esz) && rb_alloc(h, &B, n * esz) &&
             rb_alloc(h, &C, n * esz) && rb_alloc(h, &D, n * esz) &&
@@ -4646,7 +4710,7 @@ static void pt_resident(const char *artifact, cft_device *hf, cft_device *sw, in
         put_env("CFT_HIP_TIER", "fixed");
         st = cft_open(artifact, 0, &h);
         put_env("CFT_HIP_CHUNK", NULL);
-        put_env("CFT_HIP_TIER", NULL);
+        put_env("CFT_HIP_TIER", tw ? tkeep : NULL);
         CHECK(st == CFT_OK, "open with CFT_HIP_CHUNK=64 under the fixed tier: %s",
               cft_last_error());
         if (h) {
