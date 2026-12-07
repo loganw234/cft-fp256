@@ -3458,6 +3458,21 @@ static double fx_now(void)
 #endif
 }
 
+/* round 3's G3E: every open of the fixed and progtier legs but (a)'s, which
+ * flushes before its mark, goes through here and flushes stdout first.
+ * stdout is fully buffered when the stage redirects it, and CFT_HIP_INFO=1's
+ * device line goes to stderr at open, unbuffered: an open while a line of
+ * stdout sat half written (the buffer written out when full) put the device
+ * line inside it. (a) printing more moved where the buffer filled, and on
+ * the RX 7600 at G3E's first tip a route failure of fixed-refuse's leg was
+ * cut so by fx_resident's open, which the stage's reader of route lines then
+ * could not count. A partial line is written whole before the device line. */
+static cft_status fx_open(const char *artifact, cft_device **h)
+{
+    fflush(stdout);
+    return cft_open(artifact, 0, h);
+}
+
 /* an element whose trailing field has its one bit `bit` set */
 static void fx_bit(unsigned char *e, int fmt, int sign, unsigned long exp, int bit)
 {
@@ -3860,7 +3875,7 @@ static void fx_resident(const char *artifact, cft_device *hf, cft_device *sw, in
         rb_free(&A); rb_free(&B); rb_free(&C); rb_free(&D);
         put_env("CFT_HIP_PLANT", "fail-launch");
         put_env("CFT_HIP_TIER", "fixed");
-        st = cft_open(artifact, 0, &h);
+        st = fx_open(artifact, &h);
         put_env("CFT_HIP_PLANT", NULL);
         put_env("CFT_HIP_TIER", tw ? tkeep : NULL);
         CHECK(st == CFT_OK, "open with fail-launch under the fixed tier: %s", cft_last_error());
@@ -3908,7 +3923,7 @@ static void leg_fixed(const char *artifact, cft_device *sw, int only_fmt)
     fx_probe = FX_PROBE_FN;
     fx_routes = 0;
     put_env("CFT_HIP_PLANT", "bogus");
-    plant_build = cft_open(artifact, 0, &h) != CFT_OK;
+    plant_build = fx_open(artifact, &h) != CFT_OK;
     put_env("CFT_HIP_PLANT", keepp[0] ? keepp : NULL);
     cft_close(h);
     h = NULL;
@@ -3979,7 +3994,7 @@ static void leg_fixed(const char *artifact, cft_device *sw, int only_fmt)
     for (k = 0; k < 7; k++) {
         cft_status st;
         put_env("CFT_HIP_TIER", bad[k]);
-        st = cft_open(artifact, 0, &h);
+        st = fx_open(artifact, &h);
         CHECK(st == CFT_ERR_INVALID_ARGUMENT && h == NULL &&
               strstr(cft_last_error(), "CFT_HIP_TIER") != NULL,
               "CFT_HIP_TIER=\"%s\": %s, \"%s\" - refused by name, with no handle, wanted",
@@ -3991,9 +4006,9 @@ static void leg_fixed(const char *artifact, cft_device *sw, int only_fmt)
         h = NULL;
     }
     put_env("CFT_HIP_TIER", "generic");
-    CHECK(cft_open(artifact, 0, &hg) == CFT_OK, "the generic handle: %s", cft_last_error());
+    CHECK(fx_open(artifact, &hg) == CFT_OK, "the generic handle: %s", cft_last_error());
     put_env("CFT_HIP_TIER", "fixed");
-    CHECK(cft_open(artifact, 0, &hf) == CFT_OK, "the fixed handle: %s", cft_last_error());
+    CHECK(fx_open(artifact, &hf) == CFT_OK, "the fixed handle: %s", cft_last_error());
     put_env("CFT_HIP_TIER", was ? keep : NULL);
     printf("  (a) \"\", generic and fixed open (their tiers: %s); Fixed, FIXED, \" fixed\", "
            "\"fixed \", 1, both and gen are refused by name, no handle left\n",
@@ -4673,7 +4688,7 @@ static void pt_resident(const char *artifact, cft_device *hf, cft_device *sw, in
         rb_free(&A); rb_free(&B); rb_free(&C); rb_free(&D);
         put_env("CFT_HIP_PLANT", "fail-launch");
         put_env("CFT_HIP_TIER", "fixed");
-        st = cft_open(artifact, 0, &h);
+        st = fx_open(artifact, &h);
         put_env("CFT_HIP_PLANT", NULL);
         put_env("CFT_HIP_TIER", tw ? tkeep : NULL);
         CHECK(st == CFT_OK, "open with fail-launch under the fixed tier: %s", cft_last_error());
@@ -4708,7 +4723,7 @@ static void pt_resident(const char *artifact, cft_device *hf, cft_device *sw, in
         h = NULL;
         put_env("CFT_HIP_CHUNK", "64");
         put_env("CFT_HIP_TIER", "fixed");
-        st = cft_open(artifact, 0, &h);
+        st = fx_open(artifact, &h);
         put_env("CFT_HIP_CHUNK", NULL);
         put_env("CFT_HIP_TIER", tw ? tkeep : NULL);
         CHECK(st == CFT_OK, "open with CFT_HIP_CHUNK=64 under the fixed tier: %s",
@@ -4748,7 +4763,7 @@ static void leg_progtier(const char *artifact, cft_device *sw, int only_fmt)
     pt_routes = 0;
     pt_route_bad = 0;
     put_env("CFT_HIP_PLANT", "bogus");
-    plant_build = cft_open(artifact, 0, &h) != CFT_OK;
+    plant_build = fx_open(artifact, &h) != CFT_OK;
     put_env("CFT_HIP_PLANT", keepp[0] ? keepp : NULL);
     cft_close(h);
     h = NULL;
@@ -4775,9 +4790,9 @@ static void leg_progtier(const char *artifact, cft_device *sw, int only_fmt)
            plant_build ? "plant" : "default", fx_probe ? "present" : "absent",
            keepp[0] ? keepp : "unset", was ? keep : "unset");
     put_env("CFT_HIP_TIER", "generic");
-    CHECK(cft_open(artifact, 0, &hg) == CFT_OK, "the generic handle: %s", cft_last_error());
+    CHECK(fx_open(artifact, &hg) == CFT_OK, "the generic handle: %s", cft_last_error());
     put_env("CFT_HIP_TIER", "fixed");
-    CHECK(cft_open(artifact, 0, &hf) == CFT_OK, "the fixed handle: %s", cft_last_error());
+    CHECK(fx_open(artifact, &hf) == CFT_OK, "the fixed handle: %s", cft_last_error());
     put_env("CFT_HIP_TIER", was ? keep : NULL);
     if (hg && hf) {
         for (f = 3; f >= 2; f--) {         /* fp256, then fp128 */
