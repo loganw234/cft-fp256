@@ -2232,8 +2232,12 @@ do_hip() {
   # here, after the set-up's unset, and every leg's device lines are read
   # for it (hip_tier ... generic). certificates/corpus.py sets the tier of
   # its tool's runs itself, so its leg names it there too (--tier generic).
-  # No line is printed for it: the stage's log stays line for line the one
-  # before G3E but for the two command lines that name the word.
+  # No line is printed for it. The stage's log differs from the one before
+  # G3E in six blocks, the same on both GPUs: the copy's commit; the
+  # probe's line and the corpus's line, which name the word; the seven
+  # stray-plant refusal lines, whose list of the library's plants now ends
+  # with tier-old-default; corpus.py's one ok line more; and its total,
+  # 327 checks to 328 (G3E's entry, measured again by its verifier VG3E).
   export CFT_HIP_TIER=generic    # HIP-TIER-GENERIC
 
   # ---- the plants, before anything is believed

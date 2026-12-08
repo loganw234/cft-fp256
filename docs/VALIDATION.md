@@ -31211,3 +31211,52 @@ The default's move to the fixed tier is a code change, and so a parcel. It is di
 - **The 5060 Ti's seconds** before 12:30 were taken with the desktop loaded by other projects' work, booked on the TimeSheet; they are timings only.
 - **`hip` on the RX 7600 at 9752d95a took 1,932 s**, past the 1,800 s ceiling its row gives, with the same stage and legs that took 1,688 s at the first tip. The time went to its CPU-bound phases: the build 59 s against 23, the corpora 132 s against 80, seq_check's two runs 14 and 8 % longer, divsqrt's GPU runs 5 and 6 %. No other booking was on that machine or card, and its load was 0.08 just after. NOT EXPLAINED; G3D-1 recorded a like spread there (1,558 and 1,740 s).
 - **CLAUDE.md:** no line names a tier, a plant count or anything this parcel moves, so none to change.
+
+## 2026-12-08 - the GPU backend's round 3, parcel G3E's merge, the lead's: the merge, verifier VG3E, its one wrong answer corrected, and the RX 7600's `hip` time (the lead)
+
+**The merge** (branch merge-g3e, on main 50924e08: night 37's page data on the parcel's base c4f10b91): 8bb24feb, G3E at 2e4a3593 (three commits on c4f10b91). Since the base, main moved site/nightly.json alone, so every file is one side's alone, and the merge's tree is 2e4a3593's but for site/nightly.json (both READ by `git diff --name-only`).
+
+**Approved by the lead during the parcel** (the GPU round's ledger, 2026-12-07):
+- `test-hip-stage.sh --gpu` with `HIP_TEST_ONLY="15 16 22 23"`, on the RX 7600 only;
+- `fx_open()` in host/tests/hip_test.c, outside the brief's list of files to change, test-only.
+
+**Verified** by verifier VG3E (Sonnet), 2026-12-08, at 2e4a3593, from bundle clones of the tip inside the lead's locks: no (a), one (b).
+- **`hip` on each GPU, both PASS:** RX 7600 1,576 s, RTX 5060 Ti 1,166 s. Each run had 3,723 lines: 16 RED, 9 GREEN, 361 ok, 0 FAIL, and 106 device lines, every one saying generic. Against the parcel's base logs, the entry's six blocks differ and nothing else.
+- **`hip-tier` on each GPU, both PASS:** RX 7600 1,153 s, RTX 5060 Ti 1,051 s.
+  - Each run had 57 RED, 18 GREEN, 44 ok and 359 device lines. The default leg's 5 device lines say fixed.
+  - `tier-old-default` is red on both rows and green without the plant. The 27 base plants are red with the base's counts. The RED and GREEN lines are equal across the GPUs.
+  - Run again on the 5060 Ti with `CFT_HIP_TIER=generic` exported to the runner (1,099 s): the same counts, and the default leg still fixed.
+- **Seven mutants**, each a fresh clone with one `sed`, each red by name:
+  - the default reverted (both GPUs);
+  - the set-up probe without generic;
+  - `hip`'s export removed;
+  - the set-up's unset removed, with generic exported;
+  - the harness's probe without its tier (`test-hip-campaign.sh`, case c42);
+  - leg_fixed's named generic handle made unset;
+  - the plants' build made old-default.
+- **Unmutated, all clean:**
+  - `test-hip-stage.sh` without a GPU: 17 cases, 0 failed;
+  - `test-hip-campaign.sh --mutants`: 105 cases, 0 failed;
+  - the docs index, `project_figures --check`, `sync.py --check` (39 files) and `git diff --check`;
+  - `test_cert2`: 106 passed.
+- **The (b): two passages were false.** Both said `hip`'s log is line for line the one before G3E but for two command lines: verify/run.sh's comment above the export of generic, and `hip`'s description in docs/VERIFICATION.md. Six blocks differ, as this parcel's own entry says.
+  - **Corrected in the lead's commit:** both passages now name the six blocks. No code, count or check changed.
+- **Not run by the verifier:**
+  - `test-hip-stage.sh --gpu` (cases 5 to 9, 15 to 19, 22 and 23);
+  - the harness's preflight;
+  - `hip-nvcc` and `hip-source`;
+  - hip-test's tier-dependent legs under the fixed tier (compose, two, indexed, depth and divsqrt). No stage runs them, as at the base.
+
+**The RX 7600's `hip` time.** The parcel's 1,932 s at its second tip, past the row's 1,800 s ceiling, did not reproduce: the verifier's run took 1,576 s.
+- Against the 1,932 s run, the build took 23 s against 59 s, and the corpora 79 s against 132 s.
+- The machine's load was 0.07 before the run.
+- The ceiling stays 1,800 s. Why the parcel's run was slower is not known. VERIFICATION's `hip` row now gives both of the verifier's times.
+
+**Known limits the parcel's entry lacks** (from the verifier's notes):
+- **Case 18 of `test-hip-stage.sh` no longer shows the set-up's unset for `hip`,** because `hip`'s own export of generic overrides it. `hip-tier` still shows it: the legs' "caller's tier unset" line holds it, and the set-up-unset mutant turns that line red.
+- **Only the plants' build catches the mutant that makes leg_fixed's generic side unset.** The default build's `-l fixed` leg has no route probe and would pass it. The stage runs the plants' build first.
+
+**Before the push:** not yet. Still to come at the push's tip:
+- the `hip` and `hip-tier` stages on both GPUs (host/ changed);
+- the box gate (`--budget quick`, then the four GPU stages, each skipped by name);
+- `docs,generated`, and the path scan.
