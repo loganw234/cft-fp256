@@ -31247,16 +31247,34 @@ The default's move to the fixed tier is a code change, and so a parcel. It is di
   - `hip-nvcc` and `hip-source`;
   - hip-test's tier-dependent legs under the fixed tier (compose, two, indexed, depth and divsqrt). No stage runs them, as at the base.
 
+**The lead's commit verified** by verifier VG3EM (Haiku), 2026-12-08, at 3f095266, with no GPU: no (a), one (b).
+- **Checked and holding:**
+  - the merge's shape and the lead's four files;
+  - both corrected passages, and every figure and statement of this entry;
+  - README's counts;
+  - `test-hip-stage.sh` without a GPU: 17 cases, 0 failed;
+  - `docs,generated`: PASS, with the one Windows inner skip.
+- **The (b):** the `hip` row's added sentence said the desktop was idle beside VG3E's 1,166 s run on the 5060 Ti. VG3E ran its small checks on the desktop from 09:03 to 09:06, inside that run, and its only idle reading was 0 % CPU at 09:01. Corrected in the completion commit; the timing itself is unaffected.
+- **Its note:** `hip`'s 1,800 s ceiling is VERIFICATION's figure alone. This entry now says so (below).
+
 **The RX 7600's `hip` time.** The parcel's 1,932 s at its second tip, past the row's 1,800 s ceiling, did not reproduce: the verifier's run took 1,576 s.
 - Against the 1,932 s run, the build took 23 s against 59 s, and the corpora 79 s against 132 s.
 - The machine's load was 0.07 before the run.
-- The ceiling stays 1,800 s. Why the parcel's run was slower is not known. VERIFICATION's `hip` row now gives both of the verifier's times.
+- The ceiling stays 1,800 s. That figure is the `hip` row's in docs/VERIFICATION.md: verify/run.sh enforces ceilings for `hip-tier` alone (`HIP_TIER_CEILINGS`), not for `hip`. Why the parcel's run was slower is not known. VERIFICATION's `hip` row now gives both of the verifier's times.
 
 **Known limits the parcel's entry lacks** (from the verifier's notes):
 - **Case 18 of `test-hip-stage.sh` no longer shows the set-up's unset for `hip`,** because `hip`'s own export of generic overrides it. `hip-tier` still shows it: the legs' "caller's tier unset" line holds it, and the set-up-unset mutant turns that line red.
 - **Only the plants' build catches the mutant that makes leg_fixed's generic side unset.** The default build's `-l fixed` leg has no route probe and would pass it. The stage runs the plants' build first.
 
-**Before the push:** not yet. Still to come at the push's tip:
-- the `hip` and `hip-tier` stages on both GPUs (host/ changed);
-- the box gate (`--budget quick`, then the four GPU stages, each skipped by name);
-- `docs,generated`, and the path scan.
+**Before the push**, at the lead's commit 3f095266 (the completion commit on it changes docs alone):
+- **`hip` and `hip-tier` on both GPUs** (host/ changed), each from a bundle clone of the tip, `verify/run.sh --only hip,hip-tier --require-all` inside the GPU's lock: VERDICT PASS, nothing skipped, 0 inner skips, on each.
+  - **RX 7600** (10:50 to 11:35, load 0.00 before it): `hip` 1,584 s, `hip-tier` 1,161 s.
+  - **RTX 5060 Ti** (15:30 to 16:03; WSL load 5.29 at the start as cft-gpu came up, 1.01 at the end): `hip` 1,058 s, `hip-tier` 946 s.
+  - On both, `hip` has 16 RED, 9 GREEN, 361 ok, 0 NOTE, 0 FAIL, 106 device lines and 23 CHUNK lines, and `hip-tier` 57 RED, 18 GREEN, 44 ok, 0 NOTE, 0 FAIL: VG3E's counts.
+  - The certificate corpus's 18 cases were remade on each device, and seq_check's pow part compared 130 programs at each format.
+- **The box gate** (amd-arc-box, from a bundle clone of the tip, 15:35 to 16:15):
+  - `verify/run.sh --budget quick` at nice 10, 2,387 s: VERDICT PASS, 24 ok, 7 skipped by name, 0 inner skips.
+  - The seven skips are the same as at every box gate of this round: `buildargs` (a real Vitis at /data/Xilinx is sourced) and the six `lang-*` stages whose compilers the box lacks (rustc, julia, go, dotnet, Rscript, gfortran).
+  - Then `--only hip,hip-tier,hip-nvcc,hip-source`: PASS, all four skipped by name (no hipcc; no nvcc; no HIP built from source).
+- **On this desktop,** at the push's tip (this completion on 3f095266, docs alone): `verify/run.sh --only docs,generated` PASS, with the generated stage's known Windows skip; the path scan over origin/main..the tip, 0 hits.
+- **The records:** the GPU round's replay-1208/rx/ and replay-1208/gpu/ (the 4 summed files of each, all OK on this desktop), and box/gate-g3e/ (the box's sums of 30 files, all OK on this desktop).
