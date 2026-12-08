@@ -4084,7 +4084,13 @@ is refused `malformed`, so a certificate carries no variable but those -
 not a home directory, a user name or a path - and a variable joins the
 list with the code that reads it. test_cert2.py holds the list to the
 code's `getenv` calls and libcft's instrument seeds, and this paragraph
-to the list, so a new variable cannot be missed.
+to the list, so a new variable cannot be missed. Since round 3's G3E
+(2026-12-07) the GPU backend's default tier is the fixed one: a run on
+hip:N with CFT_HIP_TIER unset or empty ran the generic tier before G3E's
+commit and the fixed tier from it on. A certificate records the variable
+only where it was set, so for one made with it unset the default it ran
+is the one its build id's commit fixes (docs/HOSTAPI.md, "The fixed tier
+as the default"); no certificate version and no list moved for it.
 
 **The times.** Where they are known, `started` is no later than
 `finished`, and `finished` no later than `issued`, and so `started` no

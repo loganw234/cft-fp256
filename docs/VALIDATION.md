@@ -31070,3 +31070,144 @@ Each cell is the `programs:` line's seconds (to 0.1 s) and the whole process's m
 - the speed, past the rule fixed before each measurement (G3A, G3A2, G3B and G3C, every cell FASTER).
 
 The default's move to the fixed tier is a code change, and so a parcel. It is dispatched at Logan's word, and the generic tier stays one switch away for audits. Until then the fixed tier stays opt-in (`CFT_HIP_TIER=fixed`), as now.
+
+## 2026-12-07 - the GPU backend's round 3, parcel G3E: hip:N's default tier moved from generic to fixed - unset or empty opens the fixed tier, `generic` one switch away; `hip` keeps its meaning by naming generic, `hip-tier` reads the default and gains a plant that brings the old one back, the overnight harness's probe names generic (author G3E, Opus 5.5)
+
+**What it is.** Logan's answer 3 to round 3's plan: hip:N's default moves to the fixed tier once three conditions hold - the campaign passed on both vendors with 0 differences, every plant red, and the speed past the rule fixed before each measurement. The lead's entry of 2026-12-04 above records all three holding. This parcel is the code change, at Logan's word of 2026-12-04. Base c4f10b91 (main as pushed); branch g3e, commits a5c9b8dd (the change), 9752d95a (the fix below) and this entry's (docs only).
+
+**The change.**
+- `host/src/backend_hip.cpp`:
+  - CFT_HIP_TIER unset or empty opens the fixed tier (the handle's initialiser and cft_open's parse). Exactly `generic` or `fixed` chooses, as before. Anything else is refused by name, the sentence now ending "...; the default); unset it, or set it empty, for the default, fixed".
+  - The open's checks of the fixed headers' constants (fx256_matches, fx128_matches) now run at every default open. Their refusal names how the fixed tier was reached (`CFT_HIP_TIER=fixed`, or `CFT_HIP_TIER unset or empty, the default`) and keeps `CFT_HIP_TIER=generic` as the way round.
+  - A plant, `tier-old-default` (bit 52, a plant build only): unset or empty opens the generic tier again; a named tier is unchanged.
+- `host/tests/hip_test.c`:
+  - The `fixed` leg's grammar, (a), marks each of its three opens on stderr (stdout flushed first) and sets CFT_HIP_INFO=1 for them, so that the caller reads each open's tier from the device line after its mark.
+  - In a plant build, (a) runs one fp256 FMA on each handle and checks the route probe's tier: 3 checks more there, none in a default build.
+  - The fixed and progtier legs' fail-launch opens restore the caller's tier instead of unsetting it (unset is no longer generic).
+  - Commit 2: every other open of those two legs and their resident helpers goes through fx_open(), which flushes stdout first (the defect below).
+- `verify/run.sh`: see "The stages" below.
+- `verify/hip_campaign.py`: the device probe names generic.
+- Text: certificates/corpus.py (what a remake without --tier runs), docs/HOSTAPI.md (a paragraph, "The fixed tier as the default", and five sentences that said the default was generic or waited for the proof), docs/VERIFICATION.md, docs/CERTIFICATES.md (one sentence after the environment list).
+- Nothing published moves: no ABI, no capability, no certificate version, no change to cert2's list. What either tier computes is unchanged.
+
+**Where the tier matters, and what each place does now** (READ in the code at 9752d95a):
+- **The library** (backend_hip.cpp's cft_open): unset or empty is fixed; `generic` and `fixed` as named; anything else refused by name. A default handle runs fx256_matches and fx128_matches at open; before G3E only `CFT_HIP_TIER=fixed` did.
+- **`hip`** (and `hip-nvcc` and `hip-source`, which share do_hip):
+  - the set-up's probe names `CFT_HIP_TIER=generic` on its line and still requires "; tier generic, ";
+  - `export CFT_HIP_TIER=generic` follows the set-up;
+  - corpus.py's leg names `--tier generic` (corpus.py drops an inherited tier from its tool's runs, so the export alone would leave the remakes on the default);
+  - every `hip_tier ... generic` check stays.
+- **`hip-tier`**:
+  - the set-up's probe as `hip`'s;
+  - the default leg, the one run in either stage that leaves the variable unset to mean the default;
+  - every other run names its tier on its line or opens its handles by name (hip-test's `fixed` and `progtier` legs, hip-progdiff), or links no libcft (hip-fmadiff).
+  - hip-test's main handle (`hw`, the caller's environment) is opened in the `fixed` and `progtier` runs and used by neither leg.
+- **hip-test's legs with the variable unset.** Each now runs on the fixed tier where the variable is unset; `hip` runs them under generic.
+  - `open`: caps, scratch depths, the refusals - independent of the tier (the open's own header checks run on a default handle);
+  - `reduce`, `seg`: the reduction's ADD nodes, generic code on either tier - independent;
+  - `compose`: CFT_DOT's and CFT_SUMSQ's multiply pass is a cft_run MUL, so at fp128 and fp256 it moves - depends;
+  - `alias`, `buffers`, `plants`: fp64 (and ABS) - independent;
+  - `two`: cft_run FMA at fp256 and fp128 on two handles - depends;
+  - `aug`: the augmented calls and the AUGADD programs stay generic on either tier - independent;
+  - `indexed`: cft_run_ex FMA and ADD and programs at every format - depends at fp128 and fp256;
+  - `depth`: programs with FMA - depends;
+  - `divsqrt`: the images and the divide's and root's programs at fp128 and fp256 take k_seq_fx - depends;
+  - `fixed`, `progtier`: open their own handles by name; their fail-launch opens now restore the caller's tier.
+- **The harness** (hip_campaign.py):
+  - the identity probe names generic;
+  - hip-fmadiff links no libcft;
+  - hip-progdiff names both tiers itself;
+  - arm C's and D's hip-corpus runs name theirs (`sw` opens no GPU).
+- **Certificates**: a certificate records CFT_HIP_TIER where it is set. Unset, the build id's commit fixes the default: generic before G3E's commit, fixed from it. corpus.py's `check --device` without `--tier` now remakes on the fixed tier.
+
+**The stages.**
+- **`hip`** (do_hip; `hip-nvcc` and `hip-source` share it): three lines name the generic tier, each marked for the stage's test.
+  - The set-up's probe carries `CFT_HIP_TIER=generic` on its own command line (`HIP-OPEN-PROBE`). It still requires "; tier generic, ", and its FAIL text names the word.
+  - `export CFT_HIP_TIER=generic` follows the set-up's unset (`HIP-TIER-GENERIC`) and prints nothing.
+  - The certificate corpus's leg names `--tier generic` (`HIP-CORPUS-TIER`). corpus.py takes an inherited CFT_HIP_TIER out of its tool's runs and sets only its own `--tier`, so with the export alone its remakes would have opened the default, fixed. With `--tier`, corpus.py also holds every device line its tool printed to that tier: one ok line more in its section 5c, and its checks total one higher.
+  - Every `hip_tier ... generic` check is the base's.
+- **`hip-tier`** (do_hip_tier):
+  - The default leg, after the set-up (`HIP-TIER-DEFAULT`): hip-test hip:0 -l open under `env -u CFT_HIP_TIER`, every device line "; tier fixed, " and the device named. A failure stops the stage there.
+  - hip_grammar (beside hip_fxnamed) reads the fixed leg's (a) by its stderr marks, taking each open's tier from the device line after its mark. It wants "" fixed, generic generic, fixed fixed, in that order, and fails saying what it read. It runs on the default build's fixed leg (its reading printed) and on the plants' build's no-plant fixed controls.
+  - The plant tier-old-default in HIP_TIER_PLANTS, on two rows:
+    - reader `default`: hip-test hip:0 -l open, CFT_HIP_TIER unset, on the plants' build. Red as a count of device lines that say another tier than fixed, the first printed.
+    - reader `leg-fixed-default`: hip-test hip:0 -l fixed -f fp256. Red when every printed failure is (a)'s tier line for "" and hip_grammar reads the opens as not wanted.
+  - A no-plant control of the default leg's command on the plants' build (GREEN, every device line fixed).
+  - The header comment and the stage line ("the default first", "round 3's 28").
+
+**The tests.**
+- **`verify/test-hip-stage.sh`** (run by hand; no stage runs it). The old cases' text is unchanged but for 15 and 16.
+  - No GPU, case 20: hip_grammar, its text taken from the runner, fed made logs. The three opens as wanted pass and print what they read. Each of these fails: "" opening generic, a marked open with no device line, the words out of order, and two marks alone.
+  - No GPU, case 21: the words on the marked lines (the probe's word, the export, the corpus's `--tier generic`, the default leg's `env -u CFT_HIP_TIER`, the plant's two rows). A copy without each is red, naming it.
+  - With `--gpu`, case 15: its bypass list gains tier-old-default, and the stage must FAIL naming both its rows.
+  - With `--gpu`, case 16, rewritten for the probe's word: a copy whose probe leaves out `CFT_HIP_TIER=generic` opens the default, fixed, and `hip` must FAIL at the probe quoting that line, with nothing after it. Until G3E the case took the tier out of the unset and exported fixed.
+  - With `--gpu`, case 22: `hip` with its export made a no-op, so every plant run opens fixed. The stage must FAIL naming the plant logs whose device lines say fixed, with nothing after the plants.
+  - With `--gpu`, case 23: hip-tier's default leg given `CFT_HIP_TIER=generic` on its line. The stage must FAIL at the default, quoting a device line that says generic, with nothing after it.
+  - `HIP_TEST_ONLY="<n> ..."` runs only the named --gpu cases.
+- **`verify/test-hip-campaign.sh`**:
+  - the fake hip-test opens unset as fixed, the library's new default;
+  - case 11's environment table holds the probe's CFT_HIP_TIER to generic;
+  - case 42: the probe's call names CFT_HIP_TIER=generic, the header's tier is generic, and its info says "; tier generic, ";
+  - the mutant PROBE-GENERIC deletes hip_campaign.py's marked line, so the probe names no tier. It is red at c42: the harness's own check refuses the run ("exit 4: the device probe does not say tier generic").
+
+**The runs.** Each stage ran from a bundle clone of the commit named, `--only <stage> --require-all`, inside the GPU's lock with `CFT_HIP_TIER` and `CFT_HIP_PLANT` unset, the 5060 Ti as device 1 alone. Seconds are by `date` inside each machine; the VM's REALTIME keeps within about 2 s of the desktop's clock, which bracketed each chain of runs.
+- **The base, c4f10b91 (item 0).**
+  - RX 7600 (the card idle, 8,120 of 8,176 MB free): `hip` PASS, 1,660 s (09:07:44 to 09:35:24): 3,722 lines, 16 RED, 9 GREEN, 360 ok, 0 NOTE, 0 FAIL, 106 device lines (every one `; tier generic, `), 23 CHUNK. `hip-tier` PASS, 1,262 s (09:35:33 to 09:56:35): 3,286 lines, 55 RED, 17 GREEN, 43 ok, 0 NOTE, 0 FAIL, 317 device lines, 14 CHUNK.
+  - RTX 5060 Ti, `hip`: the first run, from 09:09:12, was stopped by G3E's own timeout of 3,000 s at 3,009 s (rc 124, 09:59:21), in seq_check at depth 2048; it had not failed. The VM's load was about 1.0, and the desktop's CPU 79 to 91 % with other projects' work. The TimeSheet's desktop bookings at 10:01: cft-debris's compiles (B0724), cft-REBOUND's B0742, B0744 and B0751 (its full make check), and Undertone's two gates (B0749, B0750). Its phases ran about 3 to 4 times G3D-1's quiet seconds. Run again with 7,200 s: PASS, 2,606 s (10:53:16 to 11:36:42), with the RX 7600's counts exactly.
+  - RTX 5060 Ti, `hip-tier`: the first run, under the same 3,000 s, was stopped by G3E at 10:04:08 to free the lock. Run again: PASS, 1,028 s (12:29:39 to 12:46:47; the desktop's CPU 6 % at 12:40), with the RX 7600's counts exactly and its 55 RED lines one for one, the device masked.
+- **The first tip, a5c9b8dd** (commit 1):
+  - `hip` PASS on both: RX 7600 1,688 s (10:15:28 to 10:43:36), 5060 Ti 2,310 s (10:14:38 to 10:53:08; the desktop's CPU 85 to 100 %). Each: 3,723 lines, 16 RED, 9 GREEN, 361 ok, 0 NOTE, 0 FAIL, 106 device lines every one generic, 23 CHUNK.
+  - `hip-tier` on the RX 7600: FAIL at the plants, 595 s (10:43:45 to 10:53:40): the defect below. The default leg and both rows of tier-old-default read as at the second tip.
+  - `test-hip-stage.sh --gpu` with `HIP_TEST_ONLY="15 16 22 23"`, on the RX 7600 alone (the lead's word, 09:59): 20 cases, 0 failed, 1,396 s (10:54:19 to 11:17:35).
+- **The second tip, 9752d95a** (commit 2, the fix below; its code is this entry's commit's):
+  - `hip-tier`, RX 7600: PASS, 1,140 s (11:23:28 to 11:42:28), "within its ceiling of 1300 s": 3,464 lines, 57 RED, 18 GREEN, 44 ok, 0 NOTE, 0 FAIL, 359 device lines, 14 CHUNK. Every RED line of the base's has its equal here, each with the base's failed count; only the checks total of the ten leg-fixed rows moves (98,205 to 98,208 and 97,930 to 97,933: (a)'s three probe checks in a plant build). The two RED lines more are tier-old-default's.
+  - `hip-tier`, RTX 5060 Ti: PASS, 1,802 s (11:36:48 to 12:06:50), with the stage's NOTE "1797 s, past its ceiling of 1100 s". The desktop's CPU was 72 to 100 %; its bookings at 11:53 were cft-debris's B0724, cft-REBOUND's B0751, B0756, B0759 and B0762, and Undertone's B0764. 3,464 lines, 57 RED, 18 GREEN, 44 ok, 1 NOTE, 0 FAIL, 359 device lines, 14 CHUNK. Its 75 RED and GREEN lines equal the RX 7600's one for one, once the device and the seconds are masked.
+  - **The default leg:** "the default: CFT_HIP_TIER unset, every one of the leg's 5 device lines says tier fixed" (61 checks, 0 failed).
+  - **tier-old-default, row 1:** "5 of its 5 device lines say another tier than fixed, the default", the first quoted (`; tier generic, ` and `CFT_HIP_PLANT=tier-old-default`). **Row 2:** 98,208 checks, 1 failed, "(a) CFT_HIP_TIER="": ... the probe says tier 0 (generic), tier 1 (fixed) wanted"; the grammar read "" generic, "generic" generic, "fixed" fixed.
+  - **Green without it:** the default leg's control on the plants' build ("every one of its 5 device lines says tier fixed"), and the fixed leg's two controls, whose grammar reads "" fixed, "generic" generic, "fixed" fixed. The base's 27 plants are all RED, each GREEN without it ("hip-tier: every plant RED, and GREEN without it"), on both GPUs.
+  - `hip`, PASS on both: RX 7600 1,932 s (12:06:35 to 12:38:47); 5060 Ti 1,319 s (12:07:35 to 12:29:34; the desktop's CPU 72 % at 12:08 and 6 % at 12:40). Each: 3,723 lines, 16 RED, 9 GREEN, 361 ok, 0 NOTE, 0 FAIL, 106 device lines every one generic, 23 CHUNK.
+  - `test-hip-stage.sh --gpu` (15 16 22 23) on the RX 7600: 20 cases, 0 failed, 1,400 s (11:43:07 to 12:06:27); case 15 in 576 s, 16 in 60 s, 22 in 479 s (31 plant logs named), 23 in 282 s.
+  - The harness's preflight ran in a state of G3E's own (plan A-g3e, one row, `--until` already past) and stopped after it as planned: exit 3, the window. Its header against the proof's final state on each GPU (the RX 7600's at 11:43, the 5060 Ti's at 12:07): device, device_index, fmadiff_device, tier (generic), vendor, machine, plant, preflight, status and info all equal. The commit, plan, stage, start and tools differ, as for any new state.
+- **`hip` at the base and at the tip**, compared by masking run directories, times, rates and build ids, then aligning. Six blocks differ, the same on both GPUs and at both tips:
+  - the copy's commit;
+  - the probe's line, which names `CFT_HIP_TIER=generic`;
+  - the seven stray-plant refusal lines, whose list of the library's plants now ends with `tier-old-default`;
+  - the corpus's line, which names `--tier generic`;
+  - corpus.py's one ok line more ("every device line the tool printed says tier generic (18 runs)");
+  - its total, 327 checks to 328.
+  - Nothing else differs, and every device line says generic at both.
+
+**A latent defect at the base, found at the first tip: a red plant check not recognized** (hip-test, the fixed and progtier legs).
+- **The failure.** At the first tip, a5c9b8dd, on the RX 7600, `hip-tier` FAILED at the plants (595 s): "plant fixed-refuse did not turn its check red: hip-test hip:0 -l fixed -f fp256 - 98208 checks, 24440 failed, 0 NOT RUN, and 59 of its 60 printed failures are route lines ("the probe says kernel")". fixed128-refuse failed the same way at fp128. The stage stopped after the plants, as it must.
+- **Both plants were red**, by 24,440 failed checks each. In the plant's log, one route failure is cut in two: "  FAIL: the route: the fixed" is followed on the same line by a device line ("cft hip: hip:0 = AMD Radeon RX 7600 ..."), and the rest of the failure is on the next line. So the reader, which wants every printed failure to be a route line, saw 59 of 60.
+- **The cause.**
+  - hip-test's stdout is fully buffered when the stage redirects it. CFT_HIP_INFO=1's device line goes to stderr at open, unbuffered.
+  - Once the buffer has been written out when full, the file ends inside a line, and an open at that moment puts its device line inside that line. Here it was fx_resident's fail-launch open.
+  - The base has the same race. Its logs today hold device lines glued inside a line: 12 in `hip`'s and 20 in `hip-tier`'s, on each GPU at the same or nearly the same lines, not counting the stage's own lines that quote one. Two of the 20 are inside route lines of the refuse plants' own legs (fixed-refuse's at fp256, fixed128-refuse's at fp128), but after "the probe says kernel", so they were still read as route lines. At the first tip, (a)'s new lines moved where the buffer fills, and the cut fell before those words.
+- **Which way it errs:** a plant's red check not recognized. That is a loud FAIL, never a silent pass.
+- **The fix,** hip_test.c alone, approved by the lead: fx_open() flushes stdout and then opens, so a part line is written whole before the device line. Every open of the fixed and progtier legs and their resident helpers (fx_resident, pt_resident) uses it, except (a)'s, which flushes before its mark. `hip` runs neither leg, so its log is unchanged. At the second tip, `hip-tier`'s log holds no device line inside a line on either GPU, but for the stage's own three that quote one.
+
+**Known limits.**
+- **The opens of hip-test that still do not flush.** These are every open in hip_test.c that is not fx_open's (READ at 9752d95a): 20 call sites of cft_open and 3 of cft_open_ex.
+  - The sites, by function:
+    - open_refused and env_refused (refusals, which write no device line);
+    - leg_two (two handles; hip:1, refused where one GPU is visible; hip:0 beside it);
+    - leg_buffers (two) and leg_plants (three);
+    - aug_lost and leg_aug's plant probe;
+    - ix_resident (two, leg indexed);
+    - ds_lost and leg_divsqrt's plant probe;
+    - main's software handle (no device line) and its `hw`, which opens before any leg has printed;
+    - leg_open's cft_open_ex at the four scratch depths it accepts (four device lines) and at the depths it refuses (none);
+    - open_at, a cft_open_ex that leg_depth calls for its hardware handles at depths 256 to 2,048;
+    - (a)'s three, which flush before their marks.
+  - `hip` runs these legs (`-l open` as its probe; two, buffers, aug, indexed, depth and divsqrt among its legs and plant runs), and `hip-tier`'s default leg is `-l open`.
+  - **What a split there does.** The line straddling the last buffer boundary is cut, and the device line follows the first part on the same line. That device line is not at a line start, so hip_devlines, hip_tier and hip_named do not read it. The cut line's parts are read as two lines, the first keeping the line's start. So a split can make the stage miss a positive line (a count line, an ok line, a plant's sentence): a false FAIL. Otherwise it does nothing.
+  - **It cannot hide a failure there, for two reasons.** First, the only variable those opens set for themselves is CFT_HIP_PLANT (fail-launch, or bogus as a probe), and no run that reaches them needs a plant to fix its tier: `hip` names generic, and `hip-tier`'s default leg (`-l open`) reaches only refusals, `hw` and the four depth opens, which set no variable. So each open's tier and device are those of the `hw` open's device line, which is written at a line start. Second, the only readers that need every printed failure to be of one kind (hip-tier's leg-fixed and leg-progtier rows) read the fixed and progtier legs, which now flush.
+  - Today's logs show the race in those legs, with every run passing: the 12 in `hip`'s log are there at the base and at the tip, on both GPUs, at the same or nearly the same lines. Not widened, by the lead's word, since none could hide a failure.
+- **The fixed tier on hip-test's tier-dependent legs** (compose, two, indexed, depth, divsqrt) is run by no stage, default or named, as at the base. `hip` runs them under generic; `hip-tier` runs the fixed tier through its own legs, the corpora, the referee and seq_check.
+- **docs/BENCHMARKS.md's GPU section** (2026-11-12) gives the generic tier's rates under a command that names no tier. Run now, that command measures the fixed tier at fp128 and fp256. The file is outside this parcel's list and unchanged.
+- **hip-tier's ceilings** are unchanged (1,100 s on the 5060 Ti and 1,300 s on the RX 7600). What G3E adds (the default leg, one plant on two rows, one control) was not timed apart. The RX 7600's run at 9752d95a was inside its ceiling; the 5060 Ti's, with the desktop loaded, was past its own, which the stage prints as a NOTE, never a FAIL.
+- **`test-hip-stage.sh --gpu`** ran on the RX 7600 only (cases 15, 16, 22 and 23, by the lead's word); its other GPU cases were not run by G3E.
+- **The 5060 Ti's seconds** before 12:30 were taken with the desktop loaded by other projects' work, booked on the TimeSheet; they are timings only.
+- **`hip` on the RX 7600 at 9752d95a took 1,932 s**, past the 1,800 s ceiling its row gives, with the same stage and legs that took 1,688 s at the first tip. The time went to its CPU-bound phases: the build 59 s against 23, the corpora 132 s against 80, seq_check's two runs 14 and 8 % longer, divsqrt's GPU runs 5 and 6 %. No other booking was on that machine or card, and its load was 0.08 just after. NOT EXPLAINED; G3D-1 recorded a like spread there (1,558 and 1,740 s).
+- **CLAUDE.md:** no line names a tier, a plant count or anything this parcel moves, so none to change.

@@ -58,9 +58,15 @@ resumable; 4: refused to start.
 
 Every path is an argument; the script reads no variable of its own. Each
 tool runs with the ten names verify/run.sh's GPU stages unset removed
-from its environment, the tier set by CFT_HIP_TIER for the one command
-that needs it, and the device chosen as the stages choose it. No operand
-is ever held in a float: Python's integers and the tools' bytes only.
+from its environment, the tier set by CFT_HIP_TIER for each command that
+opens a handle under one, and the device chosen as the stages choose it.
+The device probe names generic (CFT_HIP_TIER=generic, since round 3's
+G3E, whose default is the fixed tier) and requires "; tier generic, ", as
+verify/run.sh's set-up probe does: the header's device line ("info") is
+then the line the states made before G3E hold, and a start compares like
+with like; hip-fmadiff links no libcft, hip-progdiff names both tiers
+itself, and arm C's and D's hip-corpus runs name theirs. No operand is
+ever held in a float: Python's integers and the tools' bytes only.
 """
 import argparse
 import hashlib
@@ -359,8 +365,13 @@ class Campaign:
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode()
         if not re.fullmatch(r"[0-9a-f]{40}", hd): raise Stop(4, f"the tree {a.tree} gives no commit: {hd[:200]}")  # noqa: E701,E501 CAMPAIGN-TREE-COMMIT
         idn["commit"], idn["status"] = hd, "clean" if not dirty.strip() else "DIRTY"
+        # the probe names its tier, generic (round 3's G3E: unset is fixed
+        # since then), so that its device line, the header's "info", stays the
+        # line of the states made before G3E and comparable with theirs
+        pt = None       # the next line is marked for the test: with it deleted the probe names no tier
+        pt = "generic"                                            # CAMPAIGN-PROBE-GENERIC
         out, rc, _s = self.proc(self.argv0(self.tool("hip-test")) + ["hip:0", "-l", "open"],
-                                self.env(info=True))
+                                self.env(info=True, tier=pt))
         info = next((l for l in out.splitlines() if l.startswith("cft hip: hip:0 = ")), "")
         w = (f"the device probe (hip-test hip:0 -l open) exited {rc} with no "
              f"CFT_HIP_INFO line: {out.strip()[-300:]}")
