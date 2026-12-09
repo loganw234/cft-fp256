@@ -32,12 +32,15 @@
 #  10. the stage's hip_named (round 2's G2D), its text taken from the
 #      runner, fed three logs: a plant build's, whose `cft hip:
 #      CFT_HIP_CHUNK=<n>` line names no device, passes; one with a second
-#      device fails, naming it; one with no device line fails.
+#      device fails, naming it; one with no device line fails. Since
+#      round 3's G3G the first log carries `cft hip: CFT_HIP_PROG_CHUNK=`
+#      lines too (kmax and a number), which name no device either.
 # Round 3's G3D-1 (the unset fix and the stage `hip-tier`), no GPU:
-#  11. the GPU block's unset line names the ten variables the stage must
-#      not inherit, CFT_HIP_TIER and CFT_TRANSCEND_MINPREC among them, each
-#      one of cert2.ENVIRONMENT_NAMES; a copy with either taken out is red,
-#      naming it;
+#  11. the GPU block's unset line names the eleven variables the stage
+#      must not inherit (round 3's G3G's CFT_HIP_PROG_CHUNK the eleventh),
+#      CFT_HIP_TIER and CFT_TRANSCEND_MINPREC among them, each one of
+#      cert2.ENVIRONMENT_NAMES; a copy with the tier, MINPREC or
+#      CFT_HIP_PROG_CHUNK taken out is red, naming it;
 #  12. hip-tier's skips, exactly as hip's: no hipcc (and --require-all
 #      FAILS it), no GPU, and HIP_DEVICE past the GPUs listed;
 #  13. HIP_TIER_CEILINGS, the number hip-tier prints its seconds against,
@@ -45,7 +48,8 @@
 #      changed is red;
 #  14. the unset held by a run: with stub tools that let the stage start
 #      (hipcc, and a lister that lists one GPU) and CFT_TRANSCEND_MINPREC,
-#      XCL_EMULATION_MODE, CFT_SEGRUN_PLANT and CFT_HIP_TIER exported, the
+#      XCL_EMULATION_MODE, CFT_SEGRUN_PLANT, CFT_HIP_TIER and (round 3's
+#      G3G) CFT_HIP_PROG_CHUNK exported, the
 #      stage gets past its environment check and stops where a scratch
 #      tree must (no host/ to copy); with CFT_TRANSCEND_MINPREC taken out
 #      of a copy's unset it FAILS at the environment check, naming it, in
@@ -267,7 +271,7 @@ sed -n '/^hip_devpart() /p; /^hip_devlines() /p; /^hip_named() {/,/^}/p' "$RUNSH
 dev='NVIDIA Stub (sm_120, 36 multiprocessors, bus 0000:05:00.0, 16283 MiB), HIP platform nvidia, runtime 12090, driver 13040; of 1 visible, CUDA_VISIBLE_DEVICES=1'
 two='NVIDIA Stub Two (sm_89, 46 multiprocessors, bus 0000:01:00.0, 12282 MiB), HIP platform nvidia, runtime 12090, driver 13040; of 1 visible, CUDA_VISIBLE_DEVICES=0'
 lib='; this libcft: HIP_ARCH 120, stage 64 MiB, page 256 bytes, kernels 40/40/64/40 registers and 0/0/16864/4160 bytes local a thread (run/level/seq/aug), PLANTS COMPILED IN, CFT_HIP_PLANT=none'
-printf 'libcft build x\ncft hip: hip:0 = %s%s\ncft hip: CFT_HIP_CHUNK=64\n12720 checks, 0 failed, 0 NOT RUN\n' "$dev" "$lib" > "$T/named-chunk.txt"
+printf 'libcft build x\ncft hip: hip:0 = %s%s\ncft hip: CFT_HIP_CHUNK=64\ncft hip: hip:0 = %s%s\ncft hip: CFT_HIP_PROG_CHUNK=kmax\ncft hip: hip:0 = %s%s\ncft hip: CFT_HIP_PROG_CHUNK=24\n12720 checks, 0 failed, 0 NOT RUN\n' "$dev" "$lib" "$dev" "$lib" "$dev" "$lib" > "$T/named-chunk.txt"
 printf 'cft hip: hip:0 = %s%s\ncft hip: CFT_HIP_CHUNK=64\ncft hip: hip:0 = %s%s\n' "$dev" "$lib" "$two" "$lib" > "$T/named-two.txt"
 printf 'libcft build x\n12720 checks, 0 failed, 0 NOT RUN\n' > "$T/named-none.txt"
 named() { HIP_DEV="$dev" bash -c '. "$1"; hip_named "$2" probe' _ "$T/named.sh" "$T/named-$1.txt"; }
@@ -278,7 +282,7 @@ CASES=$((CASES + 1))
 if [ "$r1" = 0 ] && [ -z "$o1" ] && [ "$r2" = 1 ] \
    && [[ $o2 == "  FAIL  probe: 1 of its 2 device lines name another device than the stage's"*"NVIDIA Stub Two"* ]] \
    && [ "$r3" = 1 ] && [[ $o3 == "  FAIL  probe: no CFT_HIP_INFO line"* ]]; then
-  echo "  ok    10. hip_named: a plant build's CFT_HIP_CHUNK line is no device line; a second device and no device line still fail"
+  echo "  ok    10. hip_named: a plant build's CFT_HIP_CHUNK line and the CFT_HIP_PROG_CHUNK lines are no device lines; a second device and no device line still fail"
 else
   FAILS=$((FAILS + 1))
   echo "  FAIL  10. hip_named: the CHUNK log rc $r1 '${o1}'; the second device rc $r2 '${o2:0:160}'; no device line rc $r3 '${o3:0:160}'"
@@ -287,7 +291,7 @@ fi
 # 11. the unset (round 3's G3D-1): the names the GPU block's unset line must
 # hold, each one of cert2.ENVIRONMENT_NAMES (python/cft_golden/cert2.py),
 # and a copy with the tier or CFT_TRANSCEND_MINPREC taken out red by name
-unset_want="CFT_DIVSQRT_FULL CFT_DIVSQRT_SEQ CFT_HIP_PLANT CFT_HIP_CHUNK CFT_HIP_PAGE CFT_HIP_UPLOAD CFT_HIP_TIER CFT_TRANSCEND_MINPREC XCL_EMULATION_MODE CFT_SEGRUN_PLANT"
+unset_want="CFT_DIVSQRT_FULL CFT_DIVSQRT_SEQ CFT_HIP_PLANT CFT_HIP_CHUNK CFT_HIP_PAGE CFT_HIP_UPLOAD CFT_HIP_PROG_CHUNK CFT_HIP_TIER CFT_TRANSCEND_MINPREC XCL_EMULATION_MODE CFT_SEGRUN_PLANT"
 unset_line() { awk '/^# ---- the GPU backend/ { hip = 1 } /^# ---- report/ { hip = 0 } hip && /^  unset CFT_DIVSQRT_FULL /' "$1"; }
 unset_missing() {  # <runner>: the names of unset_want its unset line does not name
   local line nm out=""
@@ -305,15 +309,17 @@ done
 m0=$(unset_missing "$RUNSH")
 sed '/^  unset CFT_DIVSQRT_FULL /s/ CFT_HIP_TIER / /' "$RUNSH" > "$T/unset-tier.sh"
 sed '/^  unset CFT_DIVSQRT_FULL /s/ CFT_TRANSCEND_MINPREC / /' "$RUNSH" > "$T/unset-minprec.sh"
+sed '/^  unset CFT_DIVSQRT_FULL /s/ CFT_HIP_PROG_CHUNK / /' "$RUNSH" > "$T/unset-progchunk.sh"
 m1=$(unset_missing "$T/unset-tier.sh")
 m2=$(unset_missing "$T/unset-minprec.sh")
+m3=$(unset_missing "$T/unset-progchunk.sh")
 CASES=$((CASES + 1))
-if [ -n "$(unset_line "$RUNSH")" ] && [ -z "$m0" ] && [ -z "$notcert" ] && [ "$(echo $cert2 | wc -w)" = 24 ] \
-   && [ "$m1" = CFT_HIP_TIER ] && [ "$m2" = CFT_TRANSCEND_MINPREC ]; then
-  echo "  ok    11. the unset line names the ten, each of cert2's 24; a copy without CFT_HIP_TIER is red naming it, and one without CFT_TRANSCEND_MINPREC"
+if [ -n "$(unset_line "$RUNSH")" ] && [ -z "$m0" ] && [ -z "$notcert" ] && [ "$(echo $cert2 | wc -w)" = 25 ] \
+   && [ "$m1" = CFT_HIP_TIER ] && [ "$m2" = CFT_TRANSCEND_MINPREC ] && [ "$m3" = CFT_HIP_PROG_CHUNK ]; then
+  echo "  ok    11. the unset line names the eleven, each of cert2's 25; a copy without CFT_HIP_TIER is red naming it, and one without CFT_TRANSCEND_MINPREC, and one without CFT_HIP_PROG_CHUNK"
 else
   FAILS=$((FAILS + 1))
-  echo "  FAIL  11. the unset: the runner's line misses '$m0', names '${notcert# }' outside cert2's $(echo $cert2 | wc -w) names; the copies without the tier and MINPREC miss '$m1' and '$m2' (each its one name wanted)"
+  echo "  FAIL  11. the unset: the runner's line misses '$m0', names '${notcert# }' outside cert2's $(echo $cert2 | wc -w) names; the copies without the tier, MINPREC and CFT_HIP_PROG_CHUNK miss '$m1', '$m2' and '$m3' (each its one name wanted)"
 fi
 
 # 12. hip-tier's skips, exactly as hip's (its own row, the same reasons)
@@ -364,7 +370,7 @@ fi
 # check instead, naming the variable - in hip and in hip-tier, which share
 # hip_setup (HIP_DEVICE=0 on each run: the stub lists one GPU, and a host's
 # own HIP_DEVICE, the 5060 Ti's 1 in cft-gpu, would skip the stage)
-envvars=(CFT_TRANSCEND_MINPREC=4000 XCL_EMULATION_MODE=hw_emu CFT_SEGRUN_PLANT=x CFT_HIP_TIER=fixed)
+envvars=(CFT_TRANSCEND_MINPREC=4000 XCL_EMULATION_MODE=hw_emu CFT_SEGRUN_PLANT=x CFT_HIP_TIER=fixed CFT_HIP_PROG_CHUNK=kmax)
 repl=$(grep '^  unset CFT_DIVSQRT_FULL ' "$RUNSH" | sed 's/ CFT_TRANSCEND_MINPREC / /')
 mkhip "$T/env0" || exit 1
 mkhip "$T/env1" 'unset CFT_DIVSQRT_FULL' "$repl" || exit 1
