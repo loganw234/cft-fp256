@@ -316,6 +316,14 @@ def lits(expr):
     return ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', e))
 
 
+def macro_lits(text, name):
+    """The literals of a format named by a #define in the same file (its
+    continuation lines joined by load()), or None if the macro holds
+    anything else: an undeclared format still fails."""
+    m = re.search(r'#\s*define\s+' + re.escape(name) + r'[ \t]+((?:[^\n]|\n(?=[ \t]))*)', text)
+    return lits(m.group(1)) if m else None
+
+
 def unesc(f):
     return re.sub(r'\\(x[0-9a-fA-F]{2}|[0-7]{1,3}|.)',
                   lambda m: {'n': '\n', 't': '\t'}.get(m.group(1), 'x'), f)
@@ -720,6 +728,8 @@ def sites(srcs, d):
                 continue                                       # the wrapper itself
             CTX['scan_text'], CTX['scan_pos'] = text[path], offset(text[path], line)
             f = lits(a[fi])
+            if f is None and re.fullmatch(r'[A-Za-z_]\w*', a[fi].strip()):
+                f = macro_lits(text[path], a[fi].strip())    # a #define of literals
             if f is None:
                 out.append((group, path, line, a[fi][:48], Undeclared('format is not a literal: ' + a[fi][:60]), slot, extra))
                 continue
