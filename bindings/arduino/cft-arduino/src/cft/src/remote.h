@@ -48,6 +48,24 @@ extern "C" {
  * a corrupted length field must not become an allocation. 1 GiB. */
 #define CFTR_MAX_PAYLOAD    ((uint32_t)1u << 30)
 
+/* The most characters, with the terminator, that either end keeps of an
+ * operation's failure message: cft-serve's answer (msg, why) and the
+ * connection's open reason, and the client's g_err. It is a buffer's size
+ * and not part of the protocol - a payload is any length up to
+ * CFTR_MAX_PAYLOAD, and the client keeps what its buffer holds - so the
+ * header and the framing do not change with it. 512 before 2026-12-09,
+ * which cut four backend sentences (a GPU's out-of-memory sentence for
+ * staged indexed sources is about 580 characters once cft-serve has put
+ * the call's name and the status's words in front of it).
+ * host/tools/check_error_slots.py holds every sentence to it. */
+#define CFTR_MSG_MAX        1024
+
+/* The room cft-serve keeps in front of a backend's sentence for "what: status
+ * words - " (its longest, with the longest status text, is 85 characters;
+ * check_error_slots.py holds that to this): a connection's kept open reason
+ * is CFTR_MSG_MAX - CFTR_WRAP_MAX, so the answer built from it never cuts it. */
+#define CFTR_WRAP_MAX       96
+
 /* The client splits RUN, PROG_RUN, PROG_RUN_BANK and PROG_RUN_EX so
  * that no frame carries more than this much operand and result data.
  * 16 MiB. */

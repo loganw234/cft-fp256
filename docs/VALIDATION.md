@@ -31470,3 +31470,17 @@ The plant depth-clamp itself, unmutated: red at the tip, 30 failed of 108 on bot
   - then `--only hip,hip-tier,hip-nvcc,hip-source`: PASS, all four skipped by name (no hipcc; no nvcc; no HIP built from source).
 - **On this desktop,** at the push's tip: `verify/run.sh --only docs,generated` PASS, with the `generated` stage's one known Windows inner skip (the packager's backslash plant); the path scan over origin/main..the tip, 0 hits.
 - **The records:** the GPU round's replay-1209/rx/, replay-1209/rx2/ and replay-1209/gpu/ (the box's sums of each, all OK on this desktop), and box/gate-g3f/ (the box's sums of 30 files, all OK on this desktop).
+
+## 2026-12-09 - ERRFIX: every error sentence a fixed buffer can cut fits it or is cut visibly
+
+Parcel ERRFIX, branch errfix at base 6ec214d7. The change:
+
+- `CFTR_MSG_MAX` (1024) is defined once in `host/src/remote.h`, with `CFTR_WRAP_MAX` (96), the room cft-serve keeps in front of a backend's sentence for "what: status words - ". cft-serve's `answer.msg`, `answer.why`, `serve_one`'s `why` and the connection's `open_why` (`CFTR_MSG_MAX - CFTR_WRAP_MAX`), and the remote backend's `g_err` use them. No ABI or protocol framing changes.
+- libcft's six caller-string sentences cut the string visibly (`CFT_CUT`, "..." only when cut) and keep the what-to-do clause whole; the remote backend's URL, connecting and resolving sentences do the same.
+- The four wrapped backend sentences' words are unchanged.
+- `host/tools/check_error_slots.py` (no compiler) reads every sentence's worst case from the code, and runs in the `generated` stage as its ninth check. Exceptions are by class (U caller or operator string, E external text, R quoted from its own row), each named with a reason; an entry that matches nothing fails. It prints 366 sentences, by class E 17, N 1, R 1, U 17. Four in-memory mutants (a sentence lengthened, a %s left undeclared, an exception entry removed, `CFTR_MSG_MAX` back to 512) each fail it on every run; planted on the base tree it found 32 problems. Its output is rewritten so it can never match the runner's STALE pattern.
+- api-test gains tail tests: a short artifact (no "..."), a 1,000-character artifact (cut label, what-to-do tail, length at most 319), the XRT-less open sentence (printed NOT TESTED where the build has XRT), and a 1,000-character cft:// URL (194 host characters kept).
+
+Runs on the desktop (mingw64, -j4): libcft, cft-serve, api-test, device-test and remote-test build with 0 warnings; api-test passes. Run 20261209-072344-1065f34a: generated ok (109 s, one inner skip, the packager's backslash plant), remote ok (704 s), docs FAIL (54 s, README line totals only, corrected). Run 20261209-081452-72ccdf3b, docs: VERDICT: PASS, nothing skipped (68 s). Run 20261209-081617-72ccdf3b, generated with open_why planted at 384 (not committed): FAIL (121 s) on "FAIL  host/tools/check_error_slots.py - its --check exited 1", not STALE.
+
+Known limits: the check reads the text, so it shows what the code can say, not what the cards say; HIP's `D.label` carries the caller's artifact whole into about 20 sentences (class U; capping it at construction is a follow-up in backend_hip.cpp); the four wrapped sentences cut at cft-serve when the label plus status text pass about 338 (HIP 2314), 387 (XRT 1570), 538 (XRT 2313) or 477 (XRT 3802) characters; only GPU and card runs can show the HIP and XRT sentences live. `--budget quick` was not run in this entry.

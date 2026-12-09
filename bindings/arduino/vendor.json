@@ -46,7 +46,7 @@
     {
       "source": "host/src/backend_remote.c",
       "dest": "src/cft/src/backend_remote.c",
-      "sha256": "92f0e9bd25be26150ff8a0966f3af2c2068a106564d52da3818a53fb9de270fb"
+      "sha256": "a4fc24d4f3c1a2478c6b7be45c98620420a32d2009fcc98cedbef3dffcc4dfa6"
     },
     {
       "source": "host/src/bigint.c",
@@ -86,7 +86,7 @@
     {
       "source": "host/src/device.c",
       "dest": "src/cft/src/device.c",
-      "sha256": "c857403900a394826ff8bfeddbb7c10916f26d61c66bc4f8bca2236f1501cda5"
+      "sha256": "e4115aee4a236f840cf7c7916dee5c189b17ea271b70a69c08210b44218fe281"
     },
     {
       "source": "host/src/divfull_images.h",
@@ -156,7 +156,7 @@
     {
       "source": "host/src/remote.h",
       "dest": "src/cft/src/remote.h",
-      "sha256": "5f364d5cfc5147e431e94fd518084a594272838b94ff3e4679dcf946f87eb75a"
+      "sha256": "4031958f9a93ebe1dc7e709b48b66f26e13f7217fd69af585e0e87e14e9ca333"
     },
     {
       "source": "host/src/seq_alu_fixed.h",

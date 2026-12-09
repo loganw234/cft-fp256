@@ -811,6 +811,27 @@ static void le_hold(const char *what, cft_status st, cft_status want,
 
 /* ------------------------------------------------------------------ */
 
+/* Study ERRLEN, parcel ERRFIX: a caller's artifact string is cut VISIBLY
+ * where libcft's error slot cannot hold it, so that the end of the
+ * sentence, which says what to do, is whole. The message's last 40
+ * characters (all of `want` if it is shorter) must be `want`'s, and the
+ * cut label - the first `keep` characters, then "..." - must be in it. */
+static int err_tail_is(const char *msg, const char *want)
+{
+    size_t n = strlen(msg), w = strlen(want);
+    if (w > 40)
+        want += w - 40, w = 40;
+    return n >= w && !strcmp(msg + n - w, want);
+}
+
+static int err_has_cut(const char *msg, char fill, size_t keep)
+{
+    char label[256];
+    memset(label, fill, keep);
+    strcpy(label + keep, "...");
+    return strstr(msg, label) != NULL;
+}
+
 int main(void)
 {
     cft_device *dev = NULL;
@@ -5771,6 +5792,61 @@ int main(void)
               strstr(cft_last_error(), "SOFTWARE") != NULL,
               "a depth with a cft:// artifact is refused before any "
               "connection: %s (%s)", cft_strerror(st), cft_last_error());
+        {   /* a 1,000-character artifact: the sentence's end stays whole */
+            static char longart[1001];
+            cft_device *hl = NULL;
+            memset(longart, 'a', 1000);
+            oa.artifact = longart;
+            dx = (cft_device *)&oa;
+            st = cft_open_ex(&oa, &dx);
+            CHECK(st == CFT_ERR_UNSUPPORTED && dx == NULL &&
+                  err_tail_is(cft_last_error(),
+                              "open it with scratch_depth 0 and read the depth it has") &&
+                  err_has_cut(cft_last_error(), 'a', 64) &&
+                  strlen(cft_last_error()) <= 319,
+                  "device.c:734, a 1,000-character artifact: %s (%s)",
+                  cft_strerror(st), cft_last_error());
+            /* a short artifact is printed byte for byte, with no "..." */
+            oa.artifact = "short.xclbin";
+            dx = (cft_device *)&oa;
+            st = cft_open_ex(&oa, &dx);
+            CHECK(st == CFT_ERR_UNSUPPORTED && dx == NULL &&
+                  strstr(cft_last_error(), "scratch_depth 256 is a SOFTWARE handle's depth, "
+                         "and short.xclbin names a device, whose depth") != NULL &&
+                  strstr(cft_last_error(), "...") == NULL,
+                  "device.c:734, a short artifact: %s (%s)", cft_strerror(st),
+                  cft_last_error());
+            oa.artifact = longart;
+            /* device.c:565, in a build with no XRT and no GPU backend */
+            st = cft_open(longart, 0, &hl);
+            if (strstr(cft_last_error(), "this libcft build has no XRT backend")) {
+                CHECK(st == CFT_ERR_NO_DEVICE && hl == NULL &&
+                      err_tail_is(cft_last_error(),
+                                  "HIP=1 builds the one that opens hip:N)") &&
+                      err_has_cut(cft_last_error(), 'a', 64),
+                      "device.c:565, a 1,000-character artifact: %s (%s)",
+                      cft_strerror(st), cft_last_error());
+            } else {
+                printf("    device.c:565's tail: NOT TESTED - this build has a "
+                       "device backend (%s)\n", cft_strerror(st));
+                cft_close(hl);
+            }
+#ifndef CFT_NO_REMOTE
+            /* backend_remote.c's URL sentence: the first 200 characters of the URL are kept: "cft://" and 194 of host */
+            {
+                static char longurl[1100];
+                strcpy(longurl, "cft://");
+                memset(longurl + 6, 'h', 1000);
+                strcpy(longurl + 1006, ":7754");
+                st = cft_open(longurl, 0, &hl);
+                CHECK(st == CFT_ERR_INVALID_ARGUMENT && hl == NULL &&
+                      err_tail_is(cft_last_error(), "is not of the form cft://host:port") &&
+                      err_has_cut(cft_last_error(), 'h', 194),
+                      "a 1,000-character cft:// URL: %s (%s)", cft_strerror(st),
+                      cft_last_error());
+            }
+#endif
+        }
         oa.artifact = NULL;
         CHECK(cft_open_ex(NULL, &dx) == CFT_ERR_INVALID_ARGUMENT,
               "cft_open_ex with no args is refused");

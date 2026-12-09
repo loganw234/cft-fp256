@@ -50,6 +50,26 @@ static void backend_call(void);
 #  define CFT_SAY(...) ((void)0)
 #endif
 
+/* A caller's string - an artifact - inside a sentence. The slot holds
+ * CFT_ERRMSG_MAX - 1 characters and a caller's string has no bound of its
+ * own, so a long one used to push the end of the sentence out of the slot,
+ * and the end is where the sentence says what to do. CFT_CUT(s, keep) is
+ * the first `keep` characters of s, followed by "..." when s was longer:
+ * the cut is in the text, not hidden. `keep` is a constant, and each
+ * sentence names its own, chosen so that the sentence's worst case fits
+ * the slot with its last words whole (host/tools/check_error_slots.py
+ * holds it to that). */
+#define CFT_CUT(s, keep) cft_cut_label((char[(keep) + 4]){0}, (keep), (s))
+static const char *cft_cut_label(char *out, size_t keep, const char *s)
+{
+    size_t n = strlen(s);
+    if (n <= keep)
+        return s;
+    memcpy(out, s, keep);
+    memcpy(out + keep, "...", 4);
+    return out;
+}
+
 /* ==== the remote backend (docs/REMOTE.md) ============================
  * A device behind a socket, opened with "cft://host:port". Compiled in
  * by default: it is C99 plus the operating system's socket API and
@@ -480,7 +500,7 @@ static cft_status open_impl(const char *who, const char *artifact, int index,
         if (!dev) {
             cftr_close(hw);
             CFT_SAY("%s: out of memory allocating the handle for %s",
-                    who, artifact);
+                    who, CFT_CUT(artifact, 64));
             return CFT_ERR_OUT_OF_MEMORY;
         }
         dev->backend        = CFT_BACKEND_REMOTE;
@@ -513,7 +533,7 @@ static cft_status open_impl(const char *who, const char *artifact, int index,
         return CFT_OK;
 #else
         CFT_SAY("%s: %s is a remote device, and this libcft build has "
-                "no remote backend (-DCFT_NO_REMOTE)", who, artifact);
+                "no remote backend (-DCFT_NO_REMOTE)", who, CFT_CUT(artifact, 64));
         return CFT_ERR_NO_DEVICE;
 #endif
     }
@@ -536,7 +556,7 @@ static cft_status open_impl(const char *who, const char *artifact, int index,
         if (!dev) {
             cftx_close(hw);
             CFT_SAY("%s: out of memory allocating the handle for %s",
-                    who, artifact);
+                    who, CFT_CUT(artifact, 64));
             return CFT_ERR_OUT_OF_MEMORY;
         }
         dev->backend        = CFT_BACKEND_XRT;
@@ -565,7 +585,8 @@ static cft_status open_impl(const char *who, const char *artifact, int index,
         CFT_SAY("%s: %s names a device, and this libcft build has no "
                 "XRT backend (CFT_ENABLE_XRT is not defined; host/Makefile "
                 "builds it with XRT=1) and no GPU backend (CFT_ENABLE_HIP; "
-                "HIP=1 builds the one that opens hip:N)", who, artifact);
+                "HIP=1 builds the one that opens hip:N)", who,
+                CFT_CUT(artifact, 64));
         return CFT_ERR_NO_DEVICE;
 #endif
     }
@@ -712,7 +733,10 @@ CFT_API cft_status cft_open_ex(const cft_open_args *args, cft_device **out)
          * software executor's 256, as before. The sentence is 299
          * characters at hip:0, inside the error slot's 319
          * (CFT_ERRMSG_MAX): the one before G3F was 348 or 349 and lost
-         * its end, the software handle's 32,768 with it. */
+         * its end, the software handle's 32,768 with it. The label is
+         * the caller's string and is cut at 20 characters, "..." after
+         * them (CFT_CUT), so the worst case is 294 + 23 = 317: a label
+         * of "hip:" and 4000 zeros cannot push the end out again. */
         if (args->artifact && strncmp(args->artifact, "hip:", 4) == 0) {
             if (depth > CFT_HIP_SCRATCH_MAX) {
                 cft_set_error("cft_open_ex: scratch_depth %lu is past the "
@@ -724,7 +748,8 @@ CFT_API cft_status cft_open_ex(const cft_open_args *args, cft_device **out)
                               "with no artifact - takes up to %lu",
                               (unsigned long)depth,
                               (unsigned long)CFT_HIP_SCRATCH_MAX,
-                              args->artifact, (unsigned long)sizeof(cft_bn),
+                              CFT_CUT(args->artifact, 20),
+                              (unsigned long)sizeof(cft_bn),
                               (unsigned long)CFT_OPEN_SCRATCH_MAX);
                 return CFT_ERR_UNSUPPORTED;
             }
@@ -736,7 +761,7 @@ CFT_API cft_status cft_open_ex(const cft_open_args *args, cft_device **out)
                           "depth its image fixes (CAPS2[3:0], "
                           "cft_caps.max_scratch); open it with "
                           "scratch_depth 0 and read the depth it has",
-                          (unsigned long)depth, args->artifact);
+                          (unsigned long)depth, CFT_CUT(args->artifact, 64));
             return CFT_ERR_UNSUPPORTED;
         }
 #ifdef CFT_NO_PROGRAM

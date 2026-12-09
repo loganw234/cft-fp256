@@ -386,7 +386,7 @@ json_esc() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "${s//$'\t'/\\t
 # invisible here, and should print the SKIP marker.
 #
 # do_generated is the stage that does not log what its tools print: it
-# runs eight --checks and prints "ok <tool>" for each that passed, and
+# runs nine --checks and prints "ok <tool>" for each that passed, and
 # until 2026-10-20 that dropped the rest. A tool that passed and printed
 # SKIP was invisible here, and on Windows `--require-all --only generated`
 # said "PASS, nothing skipped" over the packager's one plant that cannot
@@ -972,7 +972,8 @@ do_generated() {
   for g in hw/gen_layouts.py host/tools/gen_2opi.py \
            host/tools/gen_mp_consts.py bindings/node/make_seq_corpus.py \
            python/gen_divfull.py bindings/arduino/sync.py \
-           python/project_figures.py python/project_packager.py; do
+           python/project_figures.py python/project_packager.py \
+           host/tools/check_error_slots.py; do
     out=$(PY "$ROOT/$g" --check 2>&1); grc=$?
     if [ $grc -eq 0 ]; then
       printf '  ok    %s\n' "$g"
@@ -999,7 +1000,7 @@ do_generated() {
   return $rc
 }
 need python
-stage generated "the committed output of seven generators still matches a fresh generation, by each one's --check (the Arduino copy of host/ and the project's figures, sidecars and gallery among them), and the status archive's packager can still package the tree, by its own --check" -- do_generated
+stage generated "the committed output of seven generators still matches a fresh generation, by each one's --check, and every error sentence a fixed buffer can cut fits it or is a named exception (host/tools/check_error_slots.py, read from the text, no compiler) (the Arduino copy of host/ and the project's figures, sidecars and gallery among them), and the status archive's packager can still package the tree, by its own --check" -- do_generated
 
 do_selfcheck() {
   HOSTMAKE "device-test$EXE" || return 1

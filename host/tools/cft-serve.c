@@ -89,10 +89,11 @@ typedef struct {
      * call in the PROCESS (cft.h), and this server runs every connection's
      * calls in turn: by the time a later request on this connection says
      * "no device", another connection's call has emptied or refilled it,
-     * so the reason is kept here, with the connection. 383 characters
-     * and a terminator: an answer's message is 511 at most (answer.msg),
-     * and the sentence follows the call's name and the status's words. */
-    char          open_why[384];
+     * so the reason is kept here, with the connection. CFTR_MSG_MAX
+     * characters with the terminator, the size of an answer's message
+     * (answer.msg), which carries it after the call's name and the
+     * status's words. */
+    char          open_why[CFTR_MSG_MAX - CFTR_WRAP_MAX];
     const char   *artifact;         /* opened at HELLO, not at accept */
     int           open_tried;       /* asked the driver once already */
     cft_program **progs;
@@ -228,8 +229,8 @@ typedef struct {
     int      status;
     uint8_t *resp;
     size_t   resp_len;
-    char     msg[512];
-    char     why[512];
+    char     msg[CFTR_MSG_MAX];
+    char     why[CFTR_MSG_MAX];
 } answer;
 
 static void fail_with(answer *A, cft_status st, const char *what,
@@ -1054,7 +1055,7 @@ static int serve_one(conn *C, uint32_t my_abi)
 {
     cftr_hdr h;
     uint8_t *p = NULL;
-    char why[512];
+    char why[CFTR_MSG_MAX];
     answer A;
     int rc;
 
