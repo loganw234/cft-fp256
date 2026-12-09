@@ -31,9 +31,10 @@ The rule: each site's worst case is its format's literal text, plus
 An argument with no declared bound FAILS, naming the site, so a new sentence
 must declare its strings. A site whose worst case does not fit must be on
 EXCEPTIONS with its reason; an entry that is no longer needed fails too.
-Every run also shows the check can fail: four mutants (a sentence
-lengthened, a %s undeclared, an exception removed, CFTR_MSG_MAX back to 512)
-are applied in memory and each must produce a failure.
+Every run also shows the check can fail: five mutants (a sentence
+lengthened, a %s undeclared, an exception removed, CFTR_MSG_MAX back to 512,
+a #define'd format's lines after its first literal moved to column 0 and
+lengthened) are applied in memory and each must produce a failure.
 """
 import os
 import re
@@ -317,11 +318,29 @@ def lits(expr):
 
 
 def macro_lits(text, name):
-    """The literals of a format named by a #define in the same file (its
-    continuation lines joined by load()), or None if the macro holds
-    anything else: an undeclared format still fails."""
-    m = re.search(r'#\s*define\s+' + re.escape(name) + r'[ \t]+((?:[^\n]|\n(?=[ \t]))*)', text)
-    return lits(m.group(1)) if m else None
+    """The literals of a format named by a #define in the same file, or None
+    if any #define of that name holds anything else, or there is none: an
+    undeclared format still fails. load() turned each backslash-newline into
+    space-newline, so the body runs on while a line ends in a space, wherever
+    the next line starts; a real line end after a trailing space only reads
+    on into code, which is not literals, so it fails closed. Of several
+    definitions (#if branches) the longest counts."""
+    best = None
+    for m in re.finditer(r'#[ \t]*define[ \t]+' + re.escape(name) + r'(?![\w(])', text):
+        i, parts = m.end(), []
+        while True:
+            j = text.find('\n', i)
+            line = text[i:] if j < 0 else text[i:j]
+            parts.append(line)
+            if j < 0 or not line.endswith(' '):
+                break
+            i = j + 1
+        f = lits(' '.join(parts))
+        if f is None:
+            return None
+        if best is None or len(unesc(f)) > len(unesc(best)):
+            best = f
+    return best
 
 
 def unesc(f):
@@ -868,12 +887,26 @@ def mutants(srcs):
         assert old, 'mutant 4 needs CFTR_MSG_MAX'
         s['src/remote.h'] = s['src/remote.h'].replace(old.group(0), old.group(1) + '512')
 
+    def column0(s):
+        # PROG_HOLD_OVER as load() leaves it: each continuation line ends in a
+        # space; its lines after the first literal moved to column 0, then
+        # lengthened (verifier VG3GM's plant: f53aee7e's reading stopped at
+        # the first column-0 line, and the rest went unread and passed)
+        t = s['src/backend_hip.cpp']
+        m = re.search(r'#[ \t]*define[ \t]+PROG_HOLD_OVER(?:[^\n]* \n)+[^\n]*\n', t)
+        assert m and m.group(0).count('"') >= 4, 'mutant 5 needs PROG_HOLD_OVER'
+        ls = m.group(0).split('\n')         # the #define line, the first literal, the rest
+        b = '\n'.join(ls[:2] + [x.lstrip(' \t') for x in ls[2:]])
+        q = b.rindex('"')
+        s['src/backend_hip.cpp'] = t[:m.start()] + b[:q] + 'x' * 800 + b[q:] + t[m.end():]
+
     mut('a sentence lengthened past its slot', lengthen)
     mut('a %s left undeclared', undeclared)
     first = sorted(EXCEPTIONS)[0]
     mut('the exception entry %s removed' % (first,), lambda s: None,
         {k: v for k, v in EXCEPTIONS.items() if k != first})
     mut('CFTR_MSG_MAX back to 512', lower)
+    mut("a #define'd format at column 0, lengthened past its slot", column0)
     return results
 
 

@@ -31699,7 +31699,7 @@ Readings, MEASURED unless marked:
 - "held 2016" at 8,192, in the lead's re-measure list, is past kmax on both GPUs (488 and 504): its rows are the refusal, by name, which is itself a check that the bound holds outside the leg.
 - The measurements' GPU time (about 40 minutes a GPU, ESTIMATE): about 10 minutes on the RX 7600, and about 40 on the RTX 5060 Ti (20.8 minutes of bench and 19 of interleave), whose rate at 8,192 is 462 to 493 lanes a second in this case.
 
-## 2026-12-09 - the GPU backend's round 3, parcels ERRFIX's and G3G's merge, the lead's: the merge, verifiers VERRFIX and VG3G, the lead's two fixes to ERRFIX's check, and the known limits (the lead)
+## 2026-12-09 - the GPU backend's round 3, parcels ERRFIX's and G3G's merge, the lead's: the merge, verifiers VERRFIX, VG3G and VG3GM, the lead's three fixes to ERRFIX's check (the third for VG3GM's (a) against the second), and the known limits (the lead)
 
 **The merge** (branch merge-g3g, on main 17118502): ERRFIX and G3G together, so the GPU stages run once for both.
 - **ff56b797** merges ERRFIX at 039ccc9b (nine commits on 6ec214d7, G3F's tip). `git diff --shortstat 17118502 ff56b797` is ERRFIX's 15 files, +1,171 -43. The two conflicts were docs: VALIDATION, where main's entry comes first and then ERRFIX's, and README's counts.
@@ -31709,20 +31709,27 @@ Readings, MEASURED unless marked:
   - VALIDATION: G3G's entry after ERRFIX's.
   - README's counts.
 - **What each file holds at 0bca5a7b** (READ, by blob):
-  - Every file G3G changed outside docs is G3G's own blob at 2a4cacd8. So are CERTIFICATES and HOSTAPI.
-  - Every file ERRFIX changed outside docs is ERRFIX's own blob at 039ccc9b, except host/tools/check_error_slots.py (the lead's two fixes).
-  - verify/run.sh, changed by both, holds both changes and main's one comment, and nothing else.
+  - Every file G3G changed outside docs, but verify/run.sh, is G3G's own blob at 2a4cacd8. So are CERTIFICATES and HOSTAPI.
+  - Every file ERRFIX changed outside docs, but verify/run.sh, is ERRFIX's own blob at 039ccc9b, except host/tools/check_error_slots.py (the lead's fixes).
+  - verify/run.sh, changed by both parcels and by main since their base (G3F's merge's one comment), holds the three changes and nothing else. VG3GM found it the clean three-way merge (`git merge-file`).
+  - (Corrected before the push: the two lines above said every such file was the parcel's own blob, which run.sh is not; VG3GM's (b).)
 - **24fdefdc** is the lead's ROADMAP. After round 3, under the GPU backend: round 4's program chunk rule, hip:N's artifact label, and the stage log's three-line tail. Under cft-debris's requests: round DEBRIS-P's two asks, built by G3G.
 
-**The lead's two fixes to ERRFIX's check** (host/tools/check_error_slots.py):
+**The lead's three fixes to ERRFIX's check** (host/tools/check_error_slots.py):
 - **cb16b58f: the failure line names the bound that set the margin.** VERRFIX noted that when cft-serve's wrapper sets a sentence's margin, the line printed the sentence's own slot (1,000,000,000, the check's figure for a `std::string`). It now prints the bound that sets the margin, with "+ wrapper 96" only in that case. The comparison was right before the fix.
   - MEASURED on a copy with `CFTR_MSG_MAX` planted at 512: rc 1 with eight failures, among them "backend_hip.cpp:2314: worst case 600 + wrapper 96 does not fit 511 (over by 185)".
   - backend_remote.c:997, `g_err`'s own slot, prints 511 without the wrapper.
 - **f53aee7e: a format given as a `#define` of string literals in the same file is read.**
   - A preview merge of G3G's code tip 70ebb6f8 failed the check with "backend_hip.cpp:2371: UNDECLARED format is not a literal: PROG_HOLD_OVER". That is G3G's above-kmax refusal, a `#define` with its own `static_assert` at 319.
   - With the fix, a macro holding anything else is still UNDECLARED.
+  - **It was wrong for one shape (VG3GM's (a), below):** it read a continued `#define` only while each next line was indented, and stopped silently at a line in column 0. A sentence whose later lines sat in column 0 was then measured by its first literal alone, and could pass over its slot, where before this fix the same format failed as UNDECLARED.
   - On the merged tree, 369 sentences pass. PROG_HOLD_OVER's worst case is 286 + wrapper 96 against 1,023. G3G's malformed-value sentence (:2896) is 293 and its both-variables sentence (:2908) 217.
   - On ERRFIX's tree, 366 pass, unchanged, and the four mutants are caught.
+- **The third, in the commit that completes this entry: a continued `#define` is read to its last line, wherever its lines start.**
+  - load() turns each backslash-newline into a space and a newline. `macro_lits` now reads on while a line ends in a space and joins the lines; a real line end after a trailing space reads on into code, which is not literals, so it fails closed. A name with no `#define`, or any `#define` of it holding more than literals, is UNDECLARED. Of several `#define`s of one name (`#if` branches), the longest counts. Its docstring said the lines were "joined by load()", which they were not (VG3GM's (b)); it now says what load() does.
+  - **A fifth mutant**, run on every `--check`: PROG_HOLD_OVER's lines after its first literal moved to column 0 and 800 characters added. MEASURED: the fixed check catches it; the same script with f53aee7e's `macro_lits` put back fails "mutant NOT caught". (A first form, every line in column 0, was caught by both, since the old pattern then read nothing and failed closed. So it did not tell them apart and was not kept.) The docstring and VERIFICATION's paragraph on the check say five mutants.
+  - **Seven plants, each a copy of host/ with PROG_HOLD_OVER edited and the check run on it** (MEASURED, all as expected): the control passes (369 sentences); 800 characters added fails "worst case 1086 + wrapper 96 does not fit 1023 (over by 159)" with the lines indented, and the same with the second literal's line in column 0 (VG3GM's plant); that line in column 0 alone passes; a name between the literals and the `#define` removed each fail UNDECLARED; a second, longer `#define` of the name under `#if 0`/`#else` fails on the longer one.
+  - The merged tree: rc 0, 369 sentences, five mutants caught, on this desktop and in WSL (cft2204).
 
 **Verified: ERRFIX** by verifier VERRFIX (Haiku), 2026-12-09, at 039ccc9b: no (a), no (b).
 - **Static checks:**
@@ -31757,7 +31764,15 @@ Readings, MEASURED unless marked:
   - G3G's table and its advice for each GPU stand.
 - **The kmax figures** check by hand at 256 MiB and 1 GiB. The RX's amdgpu `lockup_timeout` is unset, its default 2,000 ms (READ from `modinfo`).
 
-**Known limits** (VERRFIX's and VG3G's notes; none is an (a) or a (b)):
+**Verified: the merge** by verifier VG3GM (Haiku), 2026-12-09, at 85b1b80f: one (a) and three (b) in the lead's work, and one error in its brief.
+- **(a), against the lead's f53aee7e:** the column-0 cut above, shown by a plant (rc 0 and 369 sentences with the second literal's line in column 0 and 800 characters added; rc 1, over by 160, with it indented). Fixed by the third fix; the fifth mutant keeps it fixed.
+- **(b):** the untimed remainder of the 5060 Ti's `hip` against G3F's merge, whose phases did not sum (corrected below and in VERIFICATION's row: 135 s, of which 83 s timed, 67 s in the three named phases and 16 s in the other timed legs, and about 52 s untimed); the blob lines above; the `macro_lits` docstring. Each corrected before the push.
+- **Its brief** expected ERRFIX's verify/run.sh to be ERRFIX's own blob. It is a three-way merge (the line above). The brief's error, not the merge's.
+- **Its checks:** the merge's shape blob by blob; VALIDATION's order (main, ERRFIX's entry, G3G's, the lead's); the plant of cb16b58f (`CFTR_MSG_MAX` at 512, eight failures, the line "600 + wrapper 96 does not fit 511"); f53aee7e's plants (lengthened, non-literal, removed: each as the brief expects but for the column-0 case); `--check` at the tip (rc 0, 369, 9.6 s); `sync.py --check` (39 files); check_docs_index and README's arithmetic; `git diff --check`, no CR in the added lines, the path scan of the added lines and the six messages; the records' times and counts; `verify/run.sh --only docs,generated` at 85b1b80f (PASS, docs 56 s, generated 106 s with the packager's platform skip).
+- **Not run by it:** VG3G's ten mutants, VERRFIX's plants, the bench and the sentence lengths 293, 217 and 388 (taken from the reports); KNOWN_VERSIONS' count, `cft_cut_label`'s UTF-8 claim, amdgpu's `lockup_timeout`. It touched no GPU, WSL or remote machine.
+- **The third fix** was checked again by VG3GM at the tip that carries it (the push's entry in the GPU round's ledger).
+
+**Known limits** (VERRFIX's, VG3G's and VG3GM's notes; none is an (a) or a (b)):
 - **When the check fails,** the `generated` stage's log shows only its last three lines (verify/run.sh). A failing site may be named only in the check's own output. In ROADMAP.
 - **hip:N's `D.label`** carries the caller's artifact whole into about twenty sentences in backend_hip.cpp, as class U. Cutting it once at open is in ROADMAP.
 - **`cft_cut_label` can split a UTF-8 sequence.** The sentences it cuts are ASCII today.
@@ -31767,24 +31782,25 @@ Readings, MEASURED unless marked:
   - the gai_strerror exception cites lines 675 and 712, now 679 and 716;
   - api-test's short-artifact test checks a prefix, where its comment says "byte for byte".
 - **host/src/backend.h's comment** (and its Arduino copy) still gives the program pool's cap as "its 256 MiB". That holds for the adaptive rule; a held chunk has 1 GiB. To correct with the next change to backend.h.
+- **PROG_HOLD_OVER's 319 characters are held by its own `static_assert` alone,** which only hipcc compiles (the GPU stages). check_error_slots holds it, like every hip:N sentence, to cft-serve's 1,023 with the 96-character wrapper, since a HIP build returns the backend's text whole: VG3GM's plant of 40 more characters passes the check, 800 fail it (VG3GM's note).
 - **G3G's malformed-value refusal carries the operator's value and the caller's artifact whole.** The check leaves both out of its worst case as named class-U exceptions, and its 293 is the sentence without them. VG3G measured 388 characters with a 100-character value. A HIP build returns the text whole.
 - **Times near their lines,** none past:
   - On the RX 7600, `hip-tier` took 1,238 s in VG3G's run and 1,257 s in the merge's, against its ceiling of 1,300 s (`HIP_TIER_CEILINGS`, a NOTE past it, never a failure).
   - Its `hip` on the RTX 5060 Ti took 1,191 s against the row's 1,200 s, where G3G's took 1,130 s and G3F's merge 1,104 s. Nothing else ran beside it: NOT EXPLAINED.
   - The 5060 Ti's bench rates at 512 were about 6 % below G3G's that hour (unset 41.5k to 41.7k against 44.1k to 44.5k), with unset still equal to the base.
 
-**Before the push**, at 24fdefdc, the code's tip. The commit after it changes docs alone: this entry, VERIFICATION's `hip` and `hip-tier` rows, and README's counts.
+**Before the push**, at 24fdefdc. Two commits follow it: 85b1b80f changes docs alone (this entry to here, VERIFICATION's `hip` and `hip-tier` rows, README's counts), and the last carries the third fix to host/tools/check_error_slots.py with its docs. That script is run by the `generated` stage alone; nothing builds it and no GPU stage reads it (READ, verify/run.sh), so the GPU runs at 24fdefdc stand for the push.
 - **`hip` and `hip-tier` on both GPUs** (host/ changed), each from a bundle clone of 24fdefdc, with `verify/run.sh --require-all` inside the GPU's lock: VERDICT PASS, nothing skipped, 0 inner skips, on each.
   - **RX 7600** (11:31 to 12:23, load 0.76 before it): `hip` 1,835 s, `hip-tier` 1,257 s.
   - **RTX 5060 Ti** (12:11 to 12:48): `hip` 1,239 s, `hip-tier` 966 s. The run was quiet, announced to the other projects and booked sensitive on the GPU, the desktop and cft-gpu, by the TimeSheet's rule of that morning that a timing books its host too.
   - **On each,** `hip` has 16 RED, 9 GREEN, 361 ok, 0 NOTE, 0 FAIL, 123 device lines and 26 CHUNK lines; `hip-tier` has 57 RED, 18 GREEN, 47 ok, 0 NOTE, 0 FAIL. The certificate corpus's 18 cases were remade on each device, and seq_check's pow part compared 130 programs at each format.
 - **The RTX 5060 Ti's `hip` figure moves from 1,200 s to 1,300 s.** The two quiet runs at this code are VG3G's 1,191 s and the merge's 1,239 s; by the row's rule, the next 100 s above the slower gives 1,300 s.
-  - Against G3F's merge (1,104 s), the merge's run spent 33 s more in its two builds (G3G's sources grew), 23 s more in seq_check's two runs and 11 s more in the corpora (READ from the two logs' timed lines). About 52 s more fell in phases the log does not time: NOT EXPLAINED.
+  - Against G3F's merge (1,104 s), the merge's run took 135 s more. Of that, 83 s fell in the logs' timed lines (955 s and 1,038 s in all, READ from the two logs): 33 s in its two builds (G3G's sources grew), 23 s in seq_check's two runs, 11 s in the corpora and 16 s across the other timed legs. About 52 s fell in phases the log does not time: NOT EXPLAINED. (Corrected before the push; VG3GM's (b): the first form named the three phases and the 52 s, which do not sum to 135 s.)
   - VERIFICATION's `hip` row now says so and gives G3G's, VG3G's and the merge's times. The `hip-tier` row gives VG3G's and the merge's.
 - **The box gate** (amd-arc-box, from a bundle clone of 24fdefdc, 10:49 to 11:29, after cft-debris's run there ended):
   - `verify/run.sh --budget quick` at nice 10, 2,394 s: VERDICT FAIL on one stage, with 23 ok, the round's seven skips by name and 0 inner skips.
-  - **The failing stage was docs,** on the lead's own slip: README gave ROADMAP as 7,396 lines where 24fdefdc made it 7,424. check_docs_index had been run before that commit and not after. **This commit corrects README** (the ROADMAP row, the total and the record line). The docs stage runs again on this desktop before the push.
+  - **The failing stage was docs,** on the lead's own slip: README gave ROADMAP as 7,396 lines where 24fdefdc made it 7,424. check_docs_index had been run before that commit and not after. **85b1b80f corrects README** (the ROADMAP row, the total and the record line). The docs stage ran again on this desktop before the push.
   - Among the stages that passed: `generated` (ERRFIX's ninth check, on Linux) 51 s and `remote` 875 s.
   - Then `--only hip,hip-tier,hip-nvcc,hip-source`: PASS, all four skipped by name.
-- **On this desktop, before the push:** `verify/run.sh --only docs,generated` at the push's tip, and the path scan over origin/main..the tip. Their results are in the GPU round's ledger, in the push's entry.
+- **On this desktop, before the push:** `verify/run.sh --only docs,generated` at 85b1b80f (20261209-125229-85b1b80f: PASS, docs 55 s, generated 104 s with the packager's platform skip) and again at the push's tip, and the path scan over origin/main..the tip. The tip's results are in the GPU round's ledger, in the push's entry.
 - **The records:** the GPU round's replay-1209/g3gm-rx/ and replay-1209/g3gm-gpu/, and box/gate-g3g/. The box's sums of each are all OK on this desktop.
