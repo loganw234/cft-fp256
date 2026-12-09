@@ -653,8 +653,9 @@ class Site:
         self.group, self.path, self.line, self.key = group, path, line, key
         self.worst, self.slot, self.extra = worst, slot, extra   # extra: wrapper
         self.margin = slot - worst          # the sentence's own buffer
-        if extra:                           # and cft-serve's, behind the wrapper
-            self.margin = min(self.margin, msg - extra - worst)
+        self.limit, self.wrapped = slot, False   # the bound that sets the margin
+        if extra and msg - extra - worst < self.margin:   # cft-serve's, behind the wrapper
+            self.margin, self.limit, self.wrapped = msg - extra - worst, msg, True
 
 
 def define(src, name):
@@ -806,7 +807,7 @@ def evaluate(srcs, exceptions=None):
                 used.add(ek)
             else:
                 problems.append('%s: worst case %d%s does not fit %d (over by %d): %s' % (
-                    where, w, ' + wrapper %d' % extra if extra else '', slot, -s.margin, key))
+                    where, w, ' + wrapper %d' % extra if s.wrapped else '', s.limit, -s.margin, key))
         elif ek in exceptions:
             used.add(ek)
             problems.append('%s: on EXCEPTIONS but it fits (margin %d): remove the entry: %s' % (where, s.margin, key))
