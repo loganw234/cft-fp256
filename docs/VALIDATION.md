@@ -31698,3 +31698,93 @@ Readings, MEASURED unless marked:
 - Decision 6 gave every program the 1 GiB pool, the adaptive rule's too, and item 5 measured "unset at 1 GiB" beside the base, with no word on what to do if it was slower. On the RX 7600 at 512 it was, 0.60x for a caller who sets nothing, because the rule, given room, doubled to 4,096 lanes a launch, which that GPU runs slower a lane (the lead's change, above).
 - "held 2016" at 8,192, in the lead's re-measure list, is past kmax on both GPUs (488 and 504): its rows are the refusal, by name, which is itself a check that the bound holds outside the leg.
 - The measurements' GPU time (about 40 minutes a GPU, ESTIMATE): about 10 minutes on the RX 7600, and about 40 on the RTX 5060 Ti (20.8 minutes of bench and 19 of interleave), whose rate at 8,192 is 462 to 493 lanes a second in this case.
+
+## 2026-12-09 - the GPU backend's round 3, parcels ERRFIX's and G3G's merge, the lead's: the merge, verifiers VERRFIX and VG3G, the lead's two fixes to ERRFIX's check, and the known limits (the lead)
+
+**The merge** (branch merge-g3g, on main 17118502): ERRFIX and G3G together, so the GPU stages run once for both.
+- **ff56b797** merges ERRFIX at 039ccc9b (nine commits on 6ec214d7, G3F's tip). `git diff --shortstat 17118502 ff56b797` is ERRFIX's 15 files, +1,171 -43. The two conflicts were docs: VALIDATION, where main's entry comes first and then ERRFIX's, and README's counts.
+- **cb16b58f and f53aee7e** are the lead's two fixes to ERRFIX's check, below.
+- **0bca5a7b** merges G3G at 2a4cacd8 (four commits on 6ec214d7). The conflicts were docs alone:
+  - VERIFICATION's `hip-tier` row: main's text (G3F's merge times), with G3G's two insertions, the leg in the row's list and G3G's times. G3G changed nothing else in that file against its base.
+  - VALIDATION: G3G's entry after ERRFIX's.
+  - README's counts.
+- **What each file holds at 0bca5a7b** (READ, by blob):
+  - Every file G3G changed outside docs is G3G's own blob at 2a4cacd8. So are CERTIFICATES and HOSTAPI.
+  - Every file ERRFIX changed outside docs is ERRFIX's own blob at 039ccc9b, except host/tools/check_error_slots.py (the lead's two fixes).
+  - verify/run.sh, changed by both, holds both changes and main's one comment, and nothing else.
+- **24fdefdc** is the lead's ROADMAP. After round 3, under the GPU backend: round 4's program chunk rule, hip:N's artifact label, and the stage log's three-line tail. Under cft-debris's requests: round DEBRIS-P's two asks, built by G3G.
+
+**The lead's two fixes to ERRFIX's check** (host/tools/check_error_slots.py):
+- **cb16b58f: the failure line names the bound that set the margin.** VERRFIX noted that when cft-serve's wrapper sets a sentence's margin, the line printed the sentence's own slot (1,000,000,000, the check's figure for a `std::string`). It now prints the bound that sets the margin, with "+ wrapper 96" only in that case. The comparison was right before the fix.
+  - MEASURED on a copy with `CFTR_MSG_MAX` planted at 512: rc 1 with eight failures, among them "backend_hip.cpp:2314: worst case 600 + wrapper 96 does not fit 511 (over by 185)".
+  - backend_remote.c:997, `g_err`'s own slot, prints 511 without the wrapper.
+- **f53aee7e: a format given as a `#define` of string literals in the same file is read.**
+  - A preview merge of G3G's code tip 70ebb6f8 failed the check with "backend_hip.cpp:2371: UNDECLARED format is not a literal: PROG_HOLD_OVER". That is G3G's above-kmax refusal, a `#define` with its own `static_assert` at 319.
+  - With the fix, a macro holding anything else is still UNDECLARED.
+  - On the merged tree, 369 sentences pass. PROG_HOLD_OVER's worst case is 286 + wrapper 96 against 1,023. G3G's malformed-value sentence (:2896) is 293 and its both-variables sentence (:2908) 217.
+  - On ERRFIX's tree, 366 pass, unchanged, and the four mutants are caught.
+
+**Verified: ERRFIX** by verifier VERRFIX (Haiku), 2026-12-09, at 039ccc9b: no (a), no (b).
+- **Static checks:**
+  - The diff and its untouched files.
+  - `CFTR_MSG_MAX` 1,024 and `CFTR_WRAP_MAX` 96, defined once, outside the wire format. On boards `CFT_NO_REMOTE` leaves `g_err` unbuilt.
+  - Six cut sentences' worst cases, all within 319. device.c:742's 317 assumes a five-digit depth, the most device.c:716 admits.
+  - The check's 366 sentences.
+- **Five plants, each failing by name:** a sentence lengthened, an undeclared `%s`, an exception removed, `CFTR_MSG_MAX` at 512, and 600 characters added to an XRT sentence.
+- **Builds:** libcft, cft-serve, api-test, remote-test and device-test with 0 warnings.
+- **api-test:** "all contract checks passed". Its tail tests would fail if the "..." or the what-to-do clause were lost.
+- **`verify/run.sh --only generated,remote`** (20261209-102502-039ccc9b): PASS. generated 94 s, with the packager's known Windows inner skip; remote 752 s.
+- **`sync.py --check`:** 39 files.
+
+**Verified: G3G** by verifier VG3G (Sonnet), 2026-12-09, at 2a4cacd8: no (a), no (b).
+- **Trees:** host/, verify/, certificates/ and python/ are the same at the code tip 70ebb6f8 and at 2a4cacd8. CLAUDE.md and ROADMAP are untouched, and VALIDATION only gains its entry.
+- **`hip` and `hip-tier` on each GPU,** from bundle clones with `--require-all` inside the locks: PASS, nothing skipped, 0 inner skips, no NOTE.
+
+  | GPU | run | `hip` | `hip-tier` |
+  |---|---|---|---|
+  | RX 7600 | 10:35:51 to 11:24:38 (its clock), load 0.00 before | 1,679 s (row 1,900 s) | 1,238 s (ceiling 1,300 s) |
+  | RTX 5060 Ti | 10:47:01 to 11:23:39, a quiet part, load 0.84 before | 1,191 s (row 1,200 s) | 999 s (ceiling 1,100 s) |
+
+  - The counts are G3G's: `hip` RED 16, GREEN 9, ok 361, NOTE 0, FAIL 0, 123 device lines and 26 CHUNK lines; `hip-tier` RED 57, GREEN 18, ok 47, 26 PROG_CHUNK lines.
+  - The RED and GREEN lines are identical to those of G3F's merge runs (replay-1209), with times masked. The only other differences are the copy's commit line, the symcheck order and the leg's lines.
+- **Ten mutants on the 5060 Ti, all red:**
+  - six of G3G's: the rule left on while held (19 failed), kmax read as 2,048 (14), the bound at `>=` kmax (2) and at kmax + 8 (4), the pool back to 256 MiB (10), the rule's ceiling from the 1 GiB kmax (14, check (viii));
+  - four of its own: the refusal made a silent clamp (27), the pool at 2 GiB (6), a held kmax taking the rule's ceiling (6), the conflict check removed (2).
+  - The name taken out of each list goes red by name: cert2 (audit_check, segrun_check and test_cert2), audit.c alone and segrun.c alone. The stage's unset line without it goes red on cases 11 and 14.
+- **cft-debris's case,** with G3G's bench by its sha256 (356f6188), in lanes a second:
+  - **RX 7600:** unset equals the base (594,124 and 590,103 against 596,753 and 591,364 at 512; 15,935 and 15,899 against 15,924 and 15,930 at 8,192). Held at kmax: 277,695 (0.47x) at 512 and 25,139 (1.58x) at 8,192.
+  - **RTX 5060 Ti,** in a second quiet part (11:47:02 to 12:10:37): unset equals the base within 0.6 % at 512 (41,478 to 41,752). Held at kmax: 119,518 (2.88x) at 512 and 666 (1.44x) at 8,192, where base and unset were 462 each.
+  - G3G's table and its advice for each GPU stand.
+- **The kmax figures** check by hand at 256 MiB and 1 GiB. The RX's amdgpu `lockup_timeout` is unset, its default 2,000 ms (READ from `modinfo`).
+
+**Known limits** (VERRFIX's and VG3G's notes; none is an (a) or a (b)):
+- **When the check fails,** the `generated` stage's log shows only its last three lines (verify/run.sh). A failing site may be named only in the check's own output. In ROADMAP.
+- **hip:N's `D.label`** carries the caller's artifact whole into about twenty sentences in backend_hip.cpp, as class U. Cutting it once at open is in ROADMAP.
+- **`cft_cut_label` can split a UTF-8 sequence.** The sentences it cuts are ASCII today.
+- **The check's mutant harness raises IndexError on an empty exceptions table.** No shipped path reaches it, because an empty table fails `--check` first.
+- **Three comments overstate or have drifted:**
+  - the check says KNOWN_VERSIONS has six entries, where it has eight (the bound of 100 still holds);
+  - the gai_strerror exception cites lines 675 and 712, now 679 and 716;
+  - api-test's short-artifact test checks a prefix, where its comment says "byte for byte".
+- **host/src/backend.h's comment** (and its Arduino copy) still gives the program pool's cap as "its 256 MiB". That holds for the adaptive rule; a held chunk has 1 GiB. To correct with the next change to backend.h.
+- **G3G's malformed-value refusal carries the operator's value and the caller's artifact whole.** The check leaves both out of its worst case as named class-U exceptions, and its 293 is the sentence without them. VG3G measured 388 characters with a 100-character value. A HIP build returns the text whole.
+- **Times near their lines,** none past:
+  - On the RX 7600, `hip-tier` took 1,238 s in VG3G's run and 1,257 s in the merge's, against its ceiling of 1,300 s (`HIP_TIER_CEILINGS`, a NOTE past it, never a failure).
+  - Its `hip` on the RTX 5060 Ti took 1,191 s against the row's 1,200 s, where G3G's took 1,130 s and G3F's merge 1,104 s. Nothing else ran beside it: NOT EXPLAINED.
+  - The 5060 Ti's bench rates at 512 were about 6 % below G3G's that hour (unset 41.5k to 41.7k against 44.1k to 44.5k), with unset still equal to the base.
+
+**Before the push**, at 24fdefdc, the code's tip. The commit after it changes docs alone: this entry, VERIFICATION's `hip` and `hip-tier` rows, and README's counts.
+- **`hip` and `hip-tier` on both GPUs** (host/ changed), each from a bundle clone of 24fdefdc, with `verify/run.sh --require-all` inside the GPU's lock: VERDICT PASS, nothing skipped, 0 inner skips, on each.
+  - **RX 7600** (11:31 to 12:23, load 0.76 before it): `hip` 1,835 s, `hip-tier` 1,257 s.
+  - **RTX 5060 Ti** (12:11 to 12:48): `hip` 1,239 s, `hip-tier` 966 s. The run was quiet, announced to the other projects and booked sensitive on the GPU, the desktop and cft-gpu, by the TimeSheet's rule of that morning that a timing books its host too.
+  - **On each,** `hip` has 16 RED, 9 GREEN, 361 ok, 0 NOTE, 0 FAIL, 123 device lines and 26 CHUNK lines; `hip-tier` has 57 RED, 18 GREEN, 47 ok, 0 NOTE, 0 FAIL. The certificate corpus's 18 cases were remade on each device, and seq_check's pow part compared 130 programs at each format.
+- **The RTX 5060 Ti's `hip` figure moves from 1,200 s to 1,300 s.** The two quiet runs at this code are VG3G's 1,191 s and the merge's 1,239 s; by the row's rule, the next 100 s above the slower gives 1,300 s.
+  - Against G3F's merge (1,104 s), the merge's run spent 33 s more in its two builds (G3G's sources grew), 23 s more in seq_check's two runs and 11 s more in the corpora (READ from the two logs' timed lines). About 52 s more fell in phases the log does not time: NOT EXPLAINED.
+  - VERIFICATION's `hip` row now says so and gives G3G's, VG3G's and the merge's times. The `hip-tier` row gives VG3G's and the merge's.
+- **The box gate** (amd-arc-box, from a bundle clone of 24fdefdc, 10:49 to 11:29, after cft-debris's run there ended):
+  - `verify/run.sh --budget quick` at nice 10, 2,394 s: VERDICT FAIL on one stage, with 23 ok, the round's seven skips by name and 0 inner skips.
+  - **The failing stage was docs,** on the lead's own slip: README gave ROADMAP as 7,396 lines where 24fdefdc made it 7,424. check_docs_index had been run before that commit and not after. **This commit corrects README** (the ROADMAP row, the total and the record line). The docs stage runs again on this desktop before the push.
+  - Among the stages that passed: `generated` (ERRFIX's ninth check, on Linux) 51 s and `remote` 875 s.
+  - Then `--only hip,hip-tier,hip-nvcc,hip-source`: PASS, all four skipped by name.
+- **On this desktop, before the push:** `verify/run.sh --only docs,generated` at the push's tip, and the path scan over origin/main..the tip. Their results are in the GPU round's ledger, in the push's entry.
+- **The records:** the GPU round's replay-1209/g3gm-rx/ and replay-1209/g3gm-gpu/, and box/gate-g3g/. The box's sums of each are all OK on this desktop.
