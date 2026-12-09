@@ -149,8 +149,9 @@
  *
  * Each handle owns one pinned host block and one device block of the
  * same size, its STAGE (min(free / 8, 64 MiB) at open), a scratch pool
- * for programs (up to min(free / 8, 256 MiB), made at the first program
- * that needs one) and a stream. A call copies its operands into the
+ * for programs (up to min(free / 8, 1 GiB) since round 3's G3G, 256 MiB
+ * before it; made at the first program that needs one, grown as a launch
+ * needs more) and a stream. A call copies its operands into the
  * stage, uploads them with one copy, launches, and copies the results
  * back with one more; a run longer than the stage holds is cut into
  * chunks. An element and a lane depend on their own index alone, so a
@@ -158,6 +159,29 @@
  * its own tree (below). A program's chunk is adaptive: it doubles after
  * a launch under 62 ms and halves after one over 250 ms, so that no
  * launch runs for seconds on a GPU whose driver resets one that does.
+ * A launch carries at most kmax lanes: what the stage holds of a lane's
+ * staged bytes beside the head, and what the pool holds of its scratch
+ * (reach x 260 bytes), the smaller, down to a multiple of 8. With a pool
+ * of 1 GiB the pool sets kmax for a program whose lane stages fewer than
+ * a sixteenth of its scratch bytes (64 MiB against 1 GiB; on a GPU with
+ * less than 8 GiB free, free / 8 against 64 MiB), the stage for any
+ * other and for a program with no scratch.
+ *
+ * Round 3's G3G: CFT_HIP_PROG_CHUNK, read at open in EVERY build, HOLDS a
+ * program's chunk for the handle: "kmax", every launch of a call carries
+ * that call's kmax; a decimal multiple of 8 from 8 to 2^30, every launch
+ * carries that many lanes (the last fewer), and a number above a call's
+ * kmax refuses that call by name before any launch of it, rather than
+ * clamping it ("kmax" is the clamp); unset or empty, the
+ * adaptive rule above; anything else refused at open by name. While it is
+ * set the rule is off - no halving, no doubling, and the handle's adaptive
+ * chunk is left as it was - so the time a launch takes is the CALLER'S:
+ * the rule exists for the GPU driver's timeout (Windows' TdrDelay, which
+ * WSL2's CUDA is believed held to; amdgpu's lockup_timeout), and a held
+ * chunk deep enough can meet it. A held chunk changes no answer (the
+ * sentence above). For cft-debris's round P, whose deep programs' launches
+ * pass 250 ms at every chunk size. CFT_HIP_CHUNK (a plant build's) stays
+ * the instrument it was, and both set is refused at open by name.
  *
  * ---------------------------------------------------------------
  * Failure
@@ -319,6 +343,7 @@
  * CFT_HIP_CHUNK=<n> (a multiple of 8, 8 to 2^30) fixes the chunk: n
  * elements a run, the largest power of two not above n a reduction's
  * chunk, n lanes a program's, so small data crosses every boundary.
+ * Beside CFT_HIP_PROG_CHUNK (every build's, above) it is refused at open.
  * CFT_HIP_PAGE=<bytes> (a power of two, 32 to 1048576) sets the page.
  * CFT_HIP_UPLOAD=fail-fill, read at each call that binds a resident
  * buffer, fails that call's first upload after its host copy and before
@@ -910,11 +935,37 @@ namespace {
 /* ==== the handle ======================================================== */
 
 constexpr size_t STAGE_MAX = (size_t)64 << 20;    /* bytes, each side */
-constexpr size_t POOL_MAX = (size_t)256 << 20;    /* a program's scratch */
+constexpr size_t POOL_MAX = (size_t)1 << 30;      /* a program's scratch (round 3's
+                                                   * G3G: 256 MiB before it) */
 constexpr unsigned BLOCK = 256;                   /* threads a block */
 constexpr double LAUNCH_SLOW_MS = 250.0;          /* halve the next chunk */
 constexpr double LAUNCH_FAST_MS = 62.0;           /* double it */
 constexpr size_t PROG_CHUNK_START = 2048;         /* lanes */
+/* round 3's G3G: CFT_HIP_PROG_CHUNK's largest number, and its "kmax" held */
+constexpr size_t PROG_HOLD_MAX = (size_t)1 << 30; /* lanes */
+constexpr size_t PROG_HOLD_KMAX = ~(size_t)0;
+/* The refusal of a held number above a call's kmax (prog_impl). It names
+ * the device by its ordinal, not by the artifact the caller passed: hip:N
+ * takes leading zeros ("hip:000...07" opens hip:7), so no length bounds a
+ * label. Its five numbers are each at most 2^30 - the held number by its
+ * grammar, kmax and the bytes a lane by the stage and the pool, the bytes
+ * by POOL_MAX and STAGE_MAX - and so printed as unsigned, ten digits at
+ * most; the ordinal, an int at or above 0, ten; the bound, its longer name.
+ * Its worst case is held below to 319 characters, the most libcft's own
+ * error slot holds (CFT_ERRMSG_MAX's 320, cft_config.h), where G3F found
+ * device.c's depth refusal cut. This sentence is the backend's, which
+ * cft_last_error returns whole (device.c, cftx_last_error being
+ * cfth_last_error in a HIP build); it is held to the slot all the same. */
+#define PROG_HOLD_OVER                                                                   \
+    "cft_program_run_ex: CFT_HIP_PROG_CHUNK=%u is more lanes than this program's kmax "  \
+    "on hip:%d, %u, which %s sets (%u bytes for lanes, %u a lane): a launch carries "    \
+    "at most kmax, and CFT_HIP_PROG_CHUNK=kmax holds each program at its own"
+static_assert(PROG_HOLD_MAX <= 0xFFFFFFFFu && POOL_MAX <= 0xFFFFFFFFu &&
+                  STAGE_MAX <= 0xFFFFFFFFu,
+              "PROG_HOLD_OVER prints its numbers as unsigned");
+static_assert(sizeof(PROG_HOLD_OVER) - 1 - 5 * 2 - 2 - 2 + 5 * 10 + 10 +
+                      sizeof("the scratch pool") - 1 <= 319,
+              "PROG_HOLD_OVER's worst case does not fit CFT_ERRMSG_MAX's 319 characters");
 constexpr size_t PAGE_BYTES = 256;                /* a resident buffer's page */
 constexpr unsigned long long NO_FAIL = ~0ull;
 
@@ -938,6 +989,9 @@ struct Dev {
     size_t src_bytes = 0;
     size_t free_at_open = 0, total = 0;
     size_t prog_chunk = PROG_CHUNK_START;
+    /* round 3's G3G: CFT_HIP_PROG_CHUNK, read at open in every build - 0
+     * unset (the adaptive rule), PROG_HOLD_KMAX for "kmax", or the lanes */
+    size_t prog_hold = 0;
     hipFuncAttributes fa_run, fa_level, fa_seq, fa_aug;
     /* round 3's G3A: the element path's tier, and k_run256's attributes,
      * read at open beside the four; the default fixed since round 3's G3E
@@ -1974,6 +2028,12 @@ int reduce_range(Dev &D, const char *who, const cft_fmt_desc &f, int op, int rnd
 struct ProgProbe {
     uint64_t n, esz, reach, lane_pool, pool_cap, stage, head, lane_in, lane_out,
         kmax, chunk0, launches, max_launch, min_launch, src_bytes, free_at_open;
+    /* round 3's G3G, after the sixteen: the handle's held chunk
+     * (CFT_HIP_PROG_CHUNK: 0 unset, ~0 "kmax", or the lanes), its adaptive
+     * chunk (D.prog_chunk) at the call's start and at its end, and the
+     * longest and the shortest launch in microseconds, each timed as the
+     * rule times it - the launch, its copy back and the stream's finish */
+    uint64_t hold, prog_chunk_in, prog_chunk_out, max_us, min_us;
 };
 ProgProbe g_probe;
 
@@ -2267,7 +2327,8 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
         return CFT_ERR_OUT_OF_MEMORY;
     }
     size_t kmax = (D.stage - head - slack) / (lane_in + lane_out);
-    if (lane_pool && D.pool_cap / lane_pool < kmax)
+    const bool by_pool = lane_pool && D.pool_cap / lane_pool < kmax;   /* the pool sets it */
+    if (by_pool)
         kmax = D.pool_cap / lane_pool;
     kmax &= ~(size_t)7;
     size_t chunk = D.prog_chunk;
@@ -2275,6 +2336,23 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
     if (D.chunk)
         chunk = D.chunk;
 #endif
+    /* round 3's G3G: a held chunk (CFT_HIP_PROG_CHUNK; the head says why):
+     * "kmax" is this call's kmax, and a number above it is refused here, by
+     * name, where the eight lanes above are - before any launch, the stage,
+     * the head and the sources untouched - and never cut to it, which
+     * "kmax" does by its own name */
+    if (D.prog_hold == PROG_HOLD_KMAX) {
+        chunk = kmax;
+    } else if (D.prog_hold) {
+        if (D.prog_hold > kmax) {
+            set_err(fmt_str(PROG_HOLD_OVER, (unsigned)D.prog_hold, D.ordinal,
+                            (unsigned)kmax, by_pool ? "the scratch pool" : "the stage",
+                            (unsigned)(by_pool ? D.pool_cap : D.stage - head - slack),
+                            (unsigned)(by_pool ? lane_pool : lane_in + lane_out)));
+            return CFT_ERR_INVALID_ARGUMENT;
+        }
+        chunk = D.prog_hold;
+    }
     if (chunk > kmax)
         chunk = kmax;
 
@@ -2368,6 +2446,10 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
     }
     const size_t chunk0 = chunk;
     uint64_t pr_launches = 0, pr_max = 0, pr_min = 0;
+    /* round 3's G3G: the adaptive chunk as the call found it, and its
+     * launches' longest and shortest times */
+    const uint64_t pr_chunk_in = D.prog_chunk;
+    uint64_t pr_max_us = 0, pr_min_us = 0;
 #endif
 
     /* which of the ten are resident (bind_call): the stage carries the rest */
@@ -2561,6 +2643,13 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
             pr_max = k;
         if (!pr_min || k < pr_min)
             pr_min = k;
+        {
+            const uint64_t us = (uint64_t)(ms * 1000.0 + 0.5);
+            if (us > pr_max_us)
+                pr_max_us = us;
+            if (pr_launches == 1 || us < pr_min_us)
+                pr_min_us = us;
+        }
 #endif
         if (md && !rd)
             std::memcpy((uint8_t *)deposits + first * md * esz, D.host + o_dep,
@@ -2593,11 +2682,14 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
         }
 #endif
         first += k;
-        /* the next chunk's size, from this one's time (the head says why) */
+        /* the next chunk's size, from this one's time (the head says why);
+         * not while the chunk is held (round 3's G3G: CFT_HIP_PROG_CHUNK),
+         * which leaves the handle's adaptive chunk as it was */
+        bool adapt = !D.prog_hold;
 #ifdef CFT_HIP_PLANTS
-        if (!D.chunk)
+        adapt = adapt && !D.chunk;
 #endif
-        {
+        if (adapt) {
             if (ms > LAUNCH_SLOW_MS && chunk > 8)
                 chunk = (chunk / 2) & ~(size_t)7;
             else if (ms < LAUNCH_FAST_MS && k == chunk && chunk * 2 <= kmax)
@@ -2614,7 +2706,8 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
 #ifdef CFT_HIP_PLANTS
     g_probe = ProgProbe{n, esz, reach, lane_pool, D.pool_cap, D.stage, head, lane_in,
                         lane_out, kmax, chunk0, pr_launches, pr_max, pr_min, src_up,
-                        D.free_at_open};
+                        D.free_at_open, (uint64_t)D.prog_hold, pr_chunk_in,
+                        (uint64_t)D.prog_chunk, pr_max_us, pr_min_us};
 #endif
     return CFT_OK;
 }
@@ -2750,6 +2843,55 @@ int read_plants(Dev &D)
     return CFT_OK;
 }
 #endif
+
+/* round 3's G3G: CFT_HIP_PROG_CHUNK, read at open in EVERY build (the head
+ * says what it does): exactly "kmax", or a decimal multiple of 8 from 8 to
+ * 2^30; unset or empty, the adaptive rule; anything else refused by name -
+ * a typo read as unset would be a hold the caller believes in and does not
+ * have. In a plant build, beside CFT_HIP_CHUNK (which fixes a program's
+ * chunk too), refused by name: one of the two would be silently the
+ * other's. */
+int read_prog_chunk(Dev &D, const char *artifact)
+{
+    const char *v = std::getenv("CFT_HIP_PROG_CHUNK");
+    D.prog_hold = 0;
+    if (!v || !*v)
+        return CFT_OK;
+    if (!std::strcmp(v, "kmax")) {
+        D.prog_hold = PROG_HOLD_KMAX;
+    } else {
+        bool ok = true;
+        unsigned long long x = 0;
+        for (const char *p = v; *p; p++) {
+            if (*p < '0' || *p > '9' || x > PROG_HOLD_MAX) {
+                ok = false;
+                break;
+            }
+            x = x * 10 + (unsigned)(*p - '0');
+        }
+        if (!ok || x < 8 || x > PROG_HOLD_MAX || (x & 7u)) {
+            set_err(fmt_str("cft_open: %s: CFT_HIP_PROG_CHUNK=\"%s\": expected kmax "
+                            "(every launch of a program carries that program's kmax, the "
+                            "most lanes the stage and the scratch pool hold) or a decimal "
+                            "multiple of 8 from 8 to %zu (the lanes of every launch); unset "
+                            "it, or set it empty, for the adaptive chunk", artifact, v,
+                            PROG_HOLD_MAX));
+            return CFT_ERR_INVALID_ARGUMENT;
+        }
+        D.prog_hold = (size_t)x;
+    }
+#ifdef CFT_HIP_PLANTS
+    if (D.chunk) {
+        set_err(fmt_str("cft_open: %s: CFT_HIP_PROG_CHUNK=\"%s\" and CFT_HIP_CHUNK=%zu "
+                        "are both set: CFT_HIP_CHUNK, this plant build's instrument, fixes a "
+                        "program's chunk too, so one would silently be the other's; unset "
+                        "one of them", artifact, v, D.chunk));
+        D.prog_hold = 0;
+        return CFT_ERR_INVALID_ARGUMENT;
+    }
+#endif
+    return CFT_OK;
+}
 
 void close_dev(Dev *D) noexcept
 {
@@ -2904,6 +3046,15 @@ int open_impl(const char *artifact, int index, void **out, uint32_t *format_mask
     }
 #endif
     {
+        /* round 3's G3G: in every build, after the plants (whose
+         * CFT_HIP_CHUNK it must not stand beside) */
+        const int cst = read_prog_chunk(*D, artifact);
+        if (cst != CFT_OK) {
+            delete D;
+            return cst;
+        }
+    }
+    {
         /* CFT_HIP_INFO=1: the device, named, on stderr; 0 or unset: nothing */
         const char *iv = std::getenv("CFT_HIP_INFO");
         if (iv && *iv && std::strcmp(iv, "0") && std::strcmp(iv, "1")) {
@@ -3033,6 +3184,11 @@ int open_impl(const char *artifact, int index, void **out, uint32_t *format_mask
             if (D->chunk)
                 std::fprintf(stderr, "cft hip: CFT_HIP_CHUNK=%zu\n", D->chunk);
 #endif
+            /* round 3's G3G: a held program chunk, in every build */
+            if (D->prog_hold == PROG_HOLD_KMAX)
+                std::fprintf(stderr, "cft hip: CFT_HIP_PROG_CHUNK=kmax\n");
+            else if (D->prog_hold)
+                std::fprintf(stderr, "cft hip: CFT_HIP_PROG_CHUNK=%zu\n", D->prog_hold);
         }
     }
 
@@ -3647,15 +3803,23 @@ extern "C" int cfth_program_run(void *hw, int fmt, const void *image, size_t ima
  * in and out, kmax, the first chunk, the launches, the largest and the
  * smallest launch in lanes, the staged source bytes uploaded, and the
  * device's free bytes at open - up to `nout` of them, in that order.
- * Returns how many it wrote. Not in backend.h: nothing in libcft calls
- * it, and a default build defines no such symbol. */
+ * Round 3's G3G appends, from the seventeenth value on and never
+ * reordering the sixteen: the handle's held chunk (CFT_HIP_PROG_CHUNK: 0
+ * unset, ~0 for "kmax", or the lanes), its adaptive chunk at the call's
+ * start and at its end, and the longest and the shortest launch in
+ * microseconds, as the rule times one. Returns how many it wrote. Not in
+ * backend.h: nothing in libcft calls it, and a default build defines no
+ * such symbol. */
 extern "C" int cfth_plant_prog_probe(uint64_t *out, int nout)
 {
     const uint64_t v[] = {g_probe.n, g_probe.esz, g_probe.reach, g_probe.lane_pool,
                           g_probe.pool_cap, g_probe.stage, g_probe.head, g_probe.lane_in,
                           g_probe.lane_out, g_probe.kmax, g_probe.chunk0,
                           g_probe.launches, g_probe.max_launch, g_probe.min_launch,
-                          g_probe.src_bytes, g_probe.free_at_open};
+                          g_probe.src_bytes, g_probe.free_at_open,
+                          /* round 3's G3G: the seventeenth on */
+                          g_probe.hold, g_probe.prog_chunk_in, g_probe.prog_chunk_out,
+                          g_probe.max_us, g_probe.min_us};
     const int m = (int)(sizeof v / sizeof v[0]);
     int i;
     for (i = 0; i < m && i < nout && out; i++)

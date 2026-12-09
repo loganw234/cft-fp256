@@ -206,6 +206,29 @@
  *             never the library's seq_route; failures counted by format;
  *             and (f) a default build with CFT_HIP_PLANT set refused by
  *             name, exit 2, no check counted.
+ *   (round 3's G3G: its legs here)
+ *   prog-chunk CFT_HIP_PROG_CHUNK, a program's chunk held, on handles the
+ *             leg opens at each tier with the variable set for that open
+ *             alone, at fp64 and fp256: (i) a shallow program (an FMA, no
+ *             scratch) and a deep one (an STX/LDX walk at depth 512) held
+ *             to the software handle, deposits and lane bytes, under 8 and
+ *             24 (three crossings and five lanes), kmax (the deep one past
+ *             three crossings at the pool's kmax) and unset or empty;
+ *             (ii) and (iii), in a plant build, the probe of each held
+ *             run: every launch the hold or the call's kmax but the last,
+ *             the rest, and the handle's adaptive chunk untouched, at the
+ *             shallow program, the deep one and the deep one at 8,192;
+ *             (iv) a hold above a call's kmax refused at the call by name,
+ *             nothing written, the kmax and what sets it named, at most
+ *             319 characters and ending with the hint - at 2^30, at kmax +
+ *             8 (kmax itself runs) and through a hip:N of 330 digits, which
+ *             the sentence names by its ordinal; (v) nine malformed values
+ *             refused at open; (vi) in a plant build, the variable beside
+ *             CFT_HIP_CHUNK refused at open; (vii) in a plant build, the
+ *             pool min(free / 8, 1 GiB), the stage min(free / 8, 64 MiB)
+ *             and kmax their formula's, at 512 and 8,192. Its last lines
+ *             count the opens held under CFT_HIP_INFO=1, each of which
+ *             printed `cft hip: CFT_HIP_PROG_CHUNK=`, and its checks.
  *
  * The tier (round 3's G3E): every leg but fixed and progtier opens hip:N
  * with the caller's environment, so it runs at the caller's CFT_HIP_TIER -
@@ -4897,6 +4920,449 @@ static void leg_progtier(const char *artifact, cft_device *sw, int only_fmt)
            failures - before);
 }
 
+/* ---- a program's chunk held (round 3's G3G) ---------------------------------- */
+
+/* CFT_HIP_PROG_CHUNK, read at open in every build (backend_hip.cpp's head).
+ * The leg opens its own handles, the variable and the tier set for that
+ * open alone. Each format's inputs - a source read through ix_table's
+ * table, each entry a function of its lane alone, and two dense streams -
+ * are PC_NMAX lanes, the same at every n, and both programs keep each lane
+ * to itself, so the software handle's one run at PC_NMAX is the reference
+ * for the first n lanes of every run. PC_NMAX holds three crossings and
+ * five lanes at the deep program's kmax at PC_DEEP, which 1 GiB makes
+ * 8,064 at most (1 GiB / (512 x 260 bytes)). The deep program is an
+ * STX/LDX walk of PC_WALK slots: its reach is the handle's depth (it
+ * indexes), and its answer any depth's. */
+enum { PC_SRC = 4099, PC_NMAX = 24320, PC_WALK = 8, PC_DEEP = 512, PC_TOP = 8192 };
+#define PC_U(x) ((unsigned long long)(x))
+static int pc_held;                      /* opens with the variable set, under CFT_HIP_INFO=1 */
+static unsigned char *pc_a[4], *pc_b[4], *pc_c[4], *pc_ref[4][2], *pc_reflf[4][2];
+static unsigned char *pc_dep, *pc_lf;
+static uint32_t *pc_tab;
+static char pc_msg[2048];                /* the last run's error */
+static const char PC_TAIL[] = "CFT_HIP_PROG_CHUNK=kmax holds each program at its own";
+
+/* artifact opened at `depth` with CFT_HIP_TIER=tier and CFT_HIP_PROG_CHUNK=
+ * hold (NULL unset), CFT_HIP_INFO unset when `quiet`, the caller's values
+ * put back after and stdout flushed first (fx_open says why); an open with
+ * the variable set that printed its line is counted */
+static cft_status pc_open(const char *artifact, const char *tier, const char *hold,
+                          uint32_t depth, int quiet, cft_device **h)
+{
+    static const char *const nm[3] = {"CFT_HIP_TIER", "CFT_HIP_PROG_CHUNK", "CFT_HIP_INFO"};
+    char keep[3][64];
+    int had[3], i;
+    cft_status st;
+    for (i = 0; i < 3; i++) {
+        const char *w = getenv(nm[i]);
+        had[i] = w != NULL;
+        snprintf(keep[i], sizeof keep[i], "%s", w ? w : "");
+    }
+    put_env("CFT_HIP_TIER", tier);
+    put_env("CFT_HIP_PROG_CHUNK", hold);
+    if (quiet)
+        put_env("CFT_HIP_INFO", NULL);
+    fflush(stdout);
+    st = open_at(artifact, depth, h);
+    if (st == CFT_OK && hold && *hold && !quiet && had[2] && !strcmp(keep[2], "1"))
+        pc_held++;
+    put_env("CFT_HIP_TIER", had[0] ? keep[0] : NULL);
+    put_env("CFT_HIP_PROG_CHUNK", had[1] ? keep[1] : NULL);
+    put_env("CFT_HIP_INFO", had[2] ? keep[2] : NULL);
+    return st;
+}
+
+/* the shallow program (an FMA, no scratch: the stage sets its kmax) or the
+ * deep one (the pool sets it) on h at n lanes into dep and lf, 0x5A first;
+ * with `ref`, held to the reference's first n lanes, (i) */
+static cft_status pc_try(cft_device *h, int f, int deep, size_t n, unsigned char *dep,
+                         unsigned char *lf, const char *ref)
+{
+    const size_t esz = cft_format_size((cft_format)f), db = n * (deep ? 2u : 1u) * esz;
+    unsigned char img[32 + 3 * 32 + 14 * 8];
+    uint64_t ins[3] = {sq_alu(CFT_FMA, 4, 0, 1, 2, 0, 0), sq_ctrl(3, 4, 0), sq_ctrl(0, 0, 0)};
+    const size_t bytes = deep ? walk_image(img, f, PC_WALK, 0)
+                              : sq_image(img, f, ins, 3, NULL, 0, 1, 0, 0, 0);
+    cft_program *p = NULL;
+    cft_run_args A;
+    cft_status st;
+    memset(&A, 0, sizeof A);
+    A.struct_size = sizeof A;
+    A.a = pc_a[f];
+    A.idx_a = pc_tab;
+    A.idx_a_src = PC_SRC;
+    A.b = deep ? NULL : pc_b[f];
+    A.c = deep ? NULL : pc_c[f];
+    A.n = n;
+    A.deposits = dep;
+    A.lane_flags = lf;
+    A.lane_flags_bytes = n;
+    memset(dep, 0x5A, db);
+    memset(lf, 0x5A, n);
+    st = cft_program_load(h, img, bytes, &p);
+    if (st == CFT_OK)
+        st = cft_program_run_ex(p, &A);
+    snprintf(pc_msg, sizeof pc_msg, "%s", st == CFT_OK ? "" : cft_last_error());
+    cft_program_free(p);
+    if (ref) {
+        const int d = st == CFT_OK && same(dep, pc_ref[f][deep], db);
+        const int l = st == CFT_OK && same(lf, pc_reflf[f][deep], n);
+        CHECK(st == CFT_OK && d && l, "(i) %s: %s (%s) - deposits %s, lane bytes %s, the "
+              "software handle's wanted", ref, cft_strerror(st), pc_msg, d ? "equal" : "DIFFER",
+              l ? "equal" : "DIFFER");
+    }
+    return st;
+}
+
+/* (iv): a call refused before any launch - invalid argument; the variable,
+ * its value, this program's kmax on hip:<ordinal> and what sets it named;
+ * at most 319 characters (libcft's error slot's text; the backend's comes back
+ * whole, so a longer one is seen) ending with the hint; no
+ * deposit or lane byte written. Returns the kmax named, 0 for none */
+static unsigned long pc_refused(cft_device *h, int f, int deep, const char *hold, int ord,
+                                const char *what)
+{
+    const size_t n = 8, db = n * (deep ? 2u : 1u) * cft_format_size((cft_format)f);
+    const size_t tl = sizeof PC_TAIL - 1;
+    const cft_status st = pc_try(h, f, deep, n, pc_dep, pc_lf, NULL);
+    const size_t len = strlen(pc_msg);
+    const char *k = strstr(pc_msg, "kmax on hip:");
+    unsigned long km = 0;
+    char head[240];
+    int o = -1, untouched = 1;
+    size_t i;
+    for (i = 0; i < db; i++)
+        untouched &= pc_dep[i] == 0x5A;
+    for (i = 0; i < n; i++)
+        untouched &= pc_lf[i] == 0x5A;
+    if (!k || sscanf(k, "kmax on hip:%d, %lu, which", &o, &km) != 2)
+        km = 0;
+    snprintf(head, sizeof head, "CFT_HIP_PROG_CHUNK=%s is more lanes than this program's "
+             "kmax on hip:%d, %lu, which %s sets (", hold, ord, km,
+             deep ? "the scratch pool" : "the stage");
+    CHECK(st == CFT_ERR_INVALID_ARGUMENT && km && o == ord && strstr(pc_msg, head) &&
+              len <= 319 && len >= tl && !strcmp(pc_msg + len - tl, PC_TAIL) && untouched,
+          "(iv) %s: %s, %lu characters, %s: \"%s\" - wanted invalid argument, \"%s...\", at "
+          "most 319 characters ending \"%s\", nothing written", what, cft_strerror(st),
+          (unsigned long)len, untouched ? "nothing written" : "OUTPUTS WRITTEN", pc_msg, head,
+          PC_TAIL);
+    printf("    (iv) %s: %s, %lu characters - %s\n", what, cft_strerror(st),
+           (unsigned long)len, pc_msg);
+    return km;
+}
+
+/* the plant build's probe of the last program run, its 21 values (the
+ * sixteen, then round 3's G3G's five); 0 without the probe */
+static int pc_probe(int (*probe)(uint64_t *, int), uint64_t *v, const char *what)
+{
+    const int got = probe ? probe(v, 21) : 0;
+    if (probe)
+        CHECK(got == 21, "%s: the probe gave %d values, 21 wanted", what, got);
+    return probe && got == 21;
+}
+
+/* (ii) and (iii): a held run as the probe reads it - the hold (~0 for
+ * kmax), chunk0 the hold or under kmax the call's own kmax, every launch
+ * chunk0 lanes but the last, the rest, ceil(n / chunk0) of them, and the
+ * handle's adaptive chunk the same at the call's end as at its start */
+static void pc_held_check(const uint64_t *v, size_t n, uint64_t hold, const char *what)
+{
+    const uint64_t c = hold == ~(uint64_t)0 ? v[9] : hold;
+    const uint64_t L = c ? (n + c - 1) / c : 0, mx = n < c ? n : c;
+    const uint64_t mn = L ? n - (L - 1) * c : 0;
+    CHECK(v[0] == n && v[16] == hold && c && v[10] == c && v[11] == L && v[12] == mx &&
+              v[13] == mn && v[17] == v[18],
+          "(ii) %s: n %llu, hold %llu, kmax %llu, chunk0 %llu, %llu launches of %llu to %llu, "
+          "the adaptive chunk %llu and %llu - wanted chunk0 %llu, %llu launches of %llu to "
+          "%llu, the adaptive chunk untouched", what, PC_U(v[0]), PC_U(v[16]), PC_U(v[9]),
+          PC_U(v[10]), PC_U(v[11]), PC_U(v[12]), PC_U(v[13]), PC_U(v[17]), PC_U(v[18]),
+          PC_U(c), PC_U(L), PC_U(mx), PC_U(mn));
+    printf("    (ii) %s: chunk0 %llu (kmax %llu), %llu launches of %llu to %llu lanes, %llu to "
+           "%llu us; the adaptive chunk %llu before and %llu after\n", what, PC_U(v[10]),
+           PC_U(v[9]), PC_U(v[11]), PC_U(v[12]), PC_U(v[13]), PC_U(v[20]), PC_U(v[19]),
+           PC_U(v[17]), PC_U(v[18]));
+}
+
+/* (vii): the pool min(free / 8, 1 GiB) and the stage min(free / 8, 64 MiB),
+ * free as the handle read it at open; the reach the depth at 260 bytes a
+ * slot (seq_exec.h's cft_bn); kmax the pool's lanes rounded down to 8, the
+ * stage carrying more */
+static void pc_pool_check(const uint64_t *v, uint32_t depth, const char *what)
+{
+    const uint64_t f8 = v[15] / 8, pool = f8 < (1ull << 30) ? f8 : 1ull << 30;
+    const uint64_t stage = f8 < (64ull << 20) ? f8 : 64ull << 20;
+    const uint64_t want = v[3] ? (pool / v[3]) & ~(uint64_t)7 : 0;
+    CHECK(v[4] == pool && v[5] == stage && v[2] == depth && v[3] == (uint64_t)depth * 260u &&
+              v[9] == want && v[5] > v[6] && (v[9] + 8) * (v[7] + v[8]) < v[5] - v[6],
+          "(vii) %s: free %llu, the pool %llu and the stage %llu (wanted %llu and %llu), reach "
+          "%llu, %llu bytes a lane, kmax %llu (wanted %llu)", what, PC_U(v[15]), PC_U(v[4]),
+          PC_U(v[5]), PC_U(pool), PC_U(stage), PC_U(v[2]), PC_U(v[3]), PC_U(v[9]),
+          PC_U(want));
+    printf("    (vii) %s: free at open %llu, the pool %llu = min(free / 8, 1 GiB), the stage "
+           "%llu, %llu bytes a lane's scratch, kmax %llu = the pool's lanes\n", what,
+           PC_U(v[15]), PC_U(v[4]), PC_U(v[5]), PC_U(v[3]), PC_U(v[9]));
+}
+
+static void leg_prog_chunk(const char *artifact, cft_device *sw, int only_fmt)
+{
+    static const char *const BAD[9] = {"0", "7", "12", "-8", "8 ", "0x10", "KMAX", "kmaxx",
+                                       "1073741832"};
+    static const char *const TIER[2] = {"generic", "fixed"};
+    int (*probe)(uint64_t *, int) = DS_PROBE_FN;
+    const char *wp = getenv("CFT_HIP_PLANT"), *wc = getenv("CFT_HIP_CHUNK");
+    char keepp[64] = "", keepc[64] = "", hs[48], what[200], lab[400];
+    const int before = failures, c0 = checks, ord = atoi(artifact + 4);
+    const double t0 = fx_now();
+    cft_device *h = NULL, *hb = NULL;
+    uint64_t v[21];
+    cft_status st;
+    int f, t, k, d, plant_build, ok;
+
+    printf("prog-chunk\n");
+    pc_held = 0;
+    if (wp)
+        snprintf(keepp, sizeof keepp, "%s", wp);
+    if (wc)
+        snprintf(keepc, sizeof keepc, "%s", wc);
+    put_env("CFT_HIP_CHUNK", NULL);             /* (vi) sets it; put back at the end */
+    put_env("CFT_HIP_PLANT", "bogus");
+    plant_build = pc_open(artifact, "generic", NULL, 0, 1, &h) != CFT_OK;
+    put_env("CFT_HIP_PLANT", keepp[0] ? keepp : NULL);
+    cft_close(h);
+    h = NULL;
+    CHECK(plant_build == (probe != NULL), "a %s build %s the plant build's probe",
+          plant_build ? "plant" : "default", probe ? "has" : "lacks");
+    printf("  a %s build; the probe %s; CFT_HIP_PLANT %s; the caller's CFT_HIP_CHUNK %s\n",
+           plant_build ? "plant" : "default", probe ? "present" : "absent",
+           keepp[0] ? keepp : "unset", keepc[0] ? keepc : "unset");
+    if (!plant_build) {
+        nrun("  (ii), (iii) and (vii), held runs and the pool read by the probe",
+             "a default build has no probe (cfth_plant_prog_probe); the plants' build reads them");
+        nrun("  (vi) CFT_HIP_PROG_CHUNK beside CFT_HIP_CHUNK",
+             "a default build has no CFT_HIP_CHUNK, the plants' build's instrument");
+    }
+
+    /* the inputs, and the software handle's references at PC_NMAX lanes */
+    pc_tab = (uint32_t *)malloc(PC_NMAX * 4u);
+    pc_dep = (unsigned char *)malloc(PC_NMAX * 2u * 32u);
+    pc_lf = (unsigned char *)malloc(PC_NMAX);
+    ok = pc_tab && pc_dep && pc_lf;
+    if (ok)
+        ix_table(pc_tab, PC_NMAX, PC_SRC, 0);
+    for (f = CFT_FP64; ok && f <= CFT_FP256; f += 2) {
+        const size_t esz = cft_format_size((cft_format)f);
+        if (only_fmt >= 0 && f != only_fmt)
+            continue;
+        pc_a[f] = (unsigned char *)malloc(PC_SRC * esz);
+        pc_b[f] = (unsigned char *)malloc(PC_NMAX * esz);
+        pc_c[f] = (unsigned char *)malloc(PC_NMAX * esz);
+        for (d = 0; d < 2; d++) {
+            pc_ref[f][d] = (unsigned char *)malloc(PC_NMAX * 2u * esz);
+            pc_reflf[f][d] = (unsigned char *)malloc(PC_NMAX);
+            ok = ok && pc_ref[f][d] && pc_reflf[f][d];
+        }
+        if (!(ok = ok && pc_a[f] && pc_b[f] && pc_c[f]))
+            break;
+        fill(pc_a[f], PC_SRC, f, K_RANDOM);
+        fill(pc_b[f], PC_NMAX, f, K_RANDOM);
+        fill(pc_c[f], PC_NMAX, f, K_RANDOM);
+        for (d = 0; ok && d < 2; d++)
+            ok = pc_try(sw, f, d, PC_NMAX, pc_ref[f][d], pc_reflf[f][d], NULL) == CFT_OK;
+    }
+    CHECK(ok, "prog-chunk: out of host memory, or no reference: %s", pc_msg);
+    if (!ok)
+        goto out;
+
+    /* (v) a malformed value: refused at open, by name, no handle */
+    for (k = 0; k < 9; k++) {
+        st = pc_open(artifact, "generic", BAD[k], 0, 0, &h);
+        snprintf(hs, sizeof hs, "CFT_HIP_PROG_CHUNK=\"%s\": expected kmax (", BAD[k]);
+        CHECK(st == CFT_ERR_INVALID_ARGUMENT && !h && strstr(cft_last_error(), hs) &&
+                  strstr(cft_last_error(), "a decimal multiple of 8 from 8 to 1073741824"),
+              "(v) \"%s\": %s, %s - wanted invalid argument at open naming the variable, the "
+              "value and the forms", BAD[k], cft_strerror(st), cft_last_error());
+        printf("  (v) \"%s\": %s - %s\n", BAD[k], cft_strerror(st), cft_last_error());
+        cft_close(h);
+        h = NULL;
+    }
+
+    /* (vi) beside CFT_HIP_CHUNK (the plants' build): refused at open, and
+     * CFT_HIP_CHUNK=64 alone opens (the hold alone, below) */
+    for (k = 0; plant_build && k < 3; k++) {
+        const char *hold = k == 0 ? "8" : k == 1 ? "kmax" : NULL;
+        put_env("CFT_HIP_CHUNK", "64");
+        st = pc_open(artifact, "generic", hold, 0, k == 2, &h);
+        put_env("CFT_HIP_CHUNK", NULL);
+        snprintf(what, sizeof what, "CFT_HIP_PROG_CHUNK=\"%s\" and CFT_HIP_CHUNK=64 are both set",
+                 hold ? hold : "");
+        CHECK(k == 2 ? st == CFT_OK
+                     : (st == CFT_ERR_INVALID_ARGUMENT && !h && strstr(cft_last_error(), what)),
+              "(vi) CFT_HIP_PROG_CHUNK %s beside CFT_HIP_CHUNK=64: %s, %s - wanted %s", hold ?
+              hold : "unset", cft_strerror(st), cft_last_error(), k == 2 ? "an open" :
+              "invalid argument at open, naming both");
+        if (k < 2)
+            printf("  (vi) %s: %s - %s\n", hold, cft_strerror(st), cft_last_error());
+        cft_close(h);
+        h = NULL;
+    }
+
+    for (t = 0; t < 2; t++) {
+        unsigned long ks[4] = {0, 0, 0, 0}, kd[4] = {0, 0, 0, 0};
+        /* (iv) above a call's kmax, here 2^30: refused at the call, its
+         * sentence naming each program's kmax (the handle stays open, so
+         * that no later open of this tier sees more memory free) */
+        st = pc_open(artifact, TIER[t], "1073741824", PC_DEEP, 0, &hb);
+        CHECK(st == CFT_OK, "opening %s at %u, CFT_HIP_TIER=%s, CFT_HIP_PROG_CHUNK=1073741824: "
+              "%s", artifact, PC_DEEP, TIER[t], cft_last_error());
+        for (f = CFT_FP64; hb && f <= CFT_FP256; f += 2)
+            for (d = 0; d < 2 && (only_fmt < 0 || f == only_fmt); d++) {
+                snprintf(what, sizeof what, "%s, %s, the %s program, hold 1073741824", TIER[t],
+                         cft_format_name((cft_format)f), d ? "deep" : "shallow");
+                (d ? kd : ks)[f] = pc_refused(hb, f, d, "1073741824", ord, what);
+            }
+        /* (i) to (iii) and (vii) at 512: 8 and 24 on the shallow program,
+         * three crossings and five lanes; kmax on the shallow program (one
+         * launch at the stage's kmax) and the deep one past three crossings
+         * at the pool's; unset (empty in the second tier) on both, the deep
+         * one past three crossings of 4,096 lanes, the most the adaptive
+         * rule reaches there (twice it passes kmax) */
+        for (k = 0; hb && k < 4; k++) {
+            const char *hold = k == 0 ? "8" : k == 1 ? "24" : k == 2 ? "kmax" : t ? "" : NULL;
+            const uint64_t hv = k == 0 ? 8 : k == 1 ? 24 : k == 2 ? ~(uint64_t)0 : 0;
+            const char *hn = hold ? (*hold ? hold : "empty") : "unset";
+            st = pc_open(artifact, TIER[t], hold, PC_DEEP, 0, &h);
+            CHECK(st == CFT_OK, "opening %s at %u, CFT_HIP_TIER=%s, CFT_HIP_PROG_CHUNK %s: %s",
+                  artifact, PC_DEEP, TIER[t], hn, cft_last_error());
+            for (f = CFT_FP64; h && f <= CFT_FP256; f += 2) {
+                const char *fn = cft_format_name((cft_format)f);
+                const size_t ns = k < 2 ? (size_t)(3 * hv + 5) : 29;
+                const size_t nd = k == 2 ? 3 * (size_t)kd[f] + 5 : 3 * 4096u + 5;
+                if (only_fmt >= 0 && f != only_fmt)
+                    continue;
+                snprintf(what, sizeof what, "%s, %s, the shallow program, hold %s, n %lu", TIER[t],
+                         fn, hn, (unsigned long)ns);
+                (void)pc_try(h, f, 0, ns, pc_dep, pc_lf, what);
+                if (pc_probe(probe, v, what)) {
+                    if (k < 3)
+                        pc_held_check(v, ns, hv, what);
+                    if (k == 2)
+                        CHECK(v[9] == ks[f], "(iii) %s: the probe's kmax %llu, the refusal's "
+                              "%lu - the stage sets both", what, PC_U(v[9]), ks[f]);
+                    if (k == 3)
+                        CHECK(v[16] == 0 && v[10] == (v[17] < v[9] ? v[17] : v[9]),
+                              "%s: hold %llu, chunk0 %llu, the adaptive chunk %llu - wanted "
+                              "none, and the adaptive chunk", what, PC_U(v[16]), PC_U(v[10]),
+                              PC_U(v[17]));
+                }
+                if (k < 2)
+                    continue;
+                CHECK(kd[f] && nd <= PC_NMAX, "%s, %s: the deep program's n %lu - no kmax from "
+                      "(iv), or past the leg's %d lanes", TIER[t], fn, (unsigned long)nd, PC_NMAX);
+                if (!kd[f] || nd > PC_NMAX)
+                    continue;
+                snprintf(what, sizeof what, "%s, %s, the deep program at %u, hold %s, n %lu",
+                         TIER[t], fn, PC_DEEP, hn, (unsigned long)nd);
+                (void)pc_try(h, f, 1, nd, pc_dep, pc_lf, what);
+                if (!pc_probe(probe, v, what))
+                    continue;
+                if (k == 2) {
+                    pc_held_check(v, nd, hv, what);
+                    pc_pool_check(v, PC_DEEP, what);
+                    CHECK(v[9] <= kd[f] && nd >= 3 * v[9] + 1, "(iii) %s: the probe's kmax %llu, "
+                          "the refusal's %lu (opened first, with no less memory free) - n must "
+                          "pass three crossings", what, PC_U(v[9]), kd[f]);
+                } else {
+                    CHECK(v[16] == 0 && v[10] == (v[17] < v[9] ? v[17] : v[9]) && v[11] >= 4,
+                          "%s: hold %llu, chunk0 %llu (the adaptive chunk %llu, kmax %llu), "
+                          "%llu launches - wanted none, the adaptive chunk, four launches or "
+                          "more", what, PC_U(v[16]), PC_U(v[10]), PC_U(v[17]), PC_U(v[9]),
+                          PC_U(v[11]));
+                    printf("    %s: chunk0 %llu, %llu launches of %llu to %llu lanes, the "
+                           "adaptive chunk %llu at the end\n", what, PC_U(v[10]), PC_U(v[11]),
+                           PC_U(v[12]), PC_U(v[13]), PC_U(v[18]));
+                }
+            }
+            cft_close(h);
+            h = NULL;
+        }
+        /* (iv) at the bound, in the first tier (the host's refusal, before
+         * any launch): a hold of the shallow program's kmax runs it, one of
+         * kmax + 8 is refused */
+        for (f = CFT_FP64; hb && t == 0 && f <= CFT_FP256; f += 2)
+            for (k = 0; k < 2 && (only_fmt < 0 || f == only_fmt); k++) {
+                snprintf(hs, sizeof hs, "%lu", ks[f] + 8ul * (unsigned)k);
+                snprintf(what, sizeof what, "%s, %s, the shallow program, hold %s (its kmax%s)",
+                         TIER[t], cft_format_name((cft_format)f), hs, k ? " + 8" : "");
+                st = pc_open(artifact, TIER[t], hs, PC_DEEP, 0, &h);
+                CHECK(st == CFT_OK && ks[f], "opening for %s: %s", what, cft_last_error());
+                if (h && !k && pc_try(h, f, 0, 29, pc_dep, pc_lf, what) == CFT_OK &&
+                    pc_probe(probe, v, what))
+                    pc_held_check(v, 29, ks[f], what);
+                if (h && k)
+                    CHECK(pc_refused(h, f, 0, hs, ord, what) == ks[f], "(iv) %s: the sentence "
+                          "names another kmax than %lu", what, ks[f]);
+                cft_close(h);
+                h = NULL;
+            }
+        if (hb && t == 0) {
+            /* (iii) and (vii) at the cap, 8,192: kmax on the deep program;
+             * and its refusal through a hip:N of 330 digits, which the
+             * sentence names by its ordinal within 319 characters */
+            st = pc_open(artifact, TIER[t], "kmax", PC_TOP, 0, &h);
+            CHECK(st == CFT_OK, "opening %s at %u, CFT_HIP_PROG_CHUNK=kmax: %s", artifact,
+                  PC_TOP, cft_last_error());
+            for (f = CFT_FP64; h && f <= CFT_FP256; f += 2) {
+                if (only_fmt >= 0 && f != only_fmt)
+                    continue;
+                snprintf(what, sizeof what, "%s, %s, the deep program at %u, hold kmax, n 16",
+                         TIER[t], cft_format_name((cft_format)f), PC_TOP);
+                (void)pc_try(h, f, 1, 16, pc_dep, pc_lf, what);
+                if (pc_probe(probe, v, what)) {
+                    pc_held_check(v, 16, ~(uint64_t)0, what);
+                    pc_pool_check(v, PC_TOP, what);
+                }
+            }
+            cft_close(h);
+            h = NULL;
+            snprintf(lab, sizeof lab, "hip:%0*d", 330, ord);
+            st = pc_open(lab, TIER[t], "1073741824", PC_TOP, 1, &h);
+            CHECK(st == CFT_OK, "opening hip:N of 330 digits at %u: %s", PC_TOP, cft_last_error());
+            f = only_fmt == CFT_FP256 ? CFT_FP256 : CFT_FP64;
+            snprintf(what, sizeof what, "%s, %s, the deep program at %u, hold 1073741824, on a "
+                     "hip:N of %lu characters", TIER[t], cft_format_name((cft_format)f), PC_TOP,
+                     (unsigned long)strlen(lab));
+            if (h && pc_a[f])
+                (void)pc_refused(h, f, 1, "1073741824", ord, what);
+            cft_close(h);
+            h = NULL;
+        }
+        cft_close(hb);
+        hb = NULL;
+    }
+out:
+    put_env("CFT_HIP_CHUNK", keepc[0] ? keepc : NULL);
+    for (f = 0; f < 4; f++) {
+        free(pc_a[f]);
+        free(pc_b[f]);
+        free(pc_c[f]);
+        pc_a[f] = pc_b[f] = pc_c[f] = NULL;
+        for (d = 0; d < 2; d++) {
+            free(pc_ref[f][d]);
+            free(pc_reflf[f][d]);
+            pc_ref[f][d] = pc_reflf[f][d] = NULL;
+        }
+    }
+    free(pc_tab);
+    free(pc_dep);
+    free(pc_lf);
+    pc_tab = NULL;
+    pc_dep = pc_lf = NULL;
+    printf("  prog-chunk: %d handles opened with CFT_HIP_PROG_CHUNK set under CFT_HIP_INFO=1\n",
+           pc_held);
+    printf("  prog-chunk: %d checks, %.1f s, %d failed\n", checks - c0, fx_now() - t0,
+           failures - before);
+}
+
 int main(int argc, char **argv)
 {
     const char *artifact = NULL,
@@ -4912,6 +5378,8 @@ int main(int argc, char **argv)
                        ",fixed"
                        /* round 3's G3B: its legs here, each a line ",name" */
                        ",progtier"
+                       /* round 3's G3G: its legs here, each a line ",name" */
+                       ",prog-chunk"
                        ;
     cft_device *hw = NULL, *sw = NULL;
     int only_fmt = -1, which = 0, i;
@@ -4954,6 +5422,8 @@ int main(int argc, char **argv)
                     ",fixed"
                     /* round 3's G3B: its legs here, each a line ",name" */
                     ",progtier"
+                    /* round 3's G3G: its legs here, each a line ",name" */
+                    ",prog-chunk"
                     "] [-f fp32|fp64|fp128|fp256] [-s small|large|all]\n",
                     argv[0]);
             return 2;
@@ -5026,6 +5496,9 @@ int main(int argc, char **argv)
     /* round 3's G3B: its legs' dispatch here */
     if (strstr(legs, "progtier"))
         leg_progtier(artifact, sw, only_fmt);
+    /* round 3's G3G: its legs' dispatch here */
+    if (strstr(legs, "prog-chunk"))
+        leg_prog_chunk(artifact, sw, only_fmt);
     cft_close(hw);
     cft_close(sw);
     if (shown > 60)

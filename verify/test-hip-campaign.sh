@@ -20,7 +20,8 @@
 #   8  a tool's exit 2 and exit 3: a run that could not be made, never a red
 #   9  the interleave: every prefix of a run holds each arm in proportion
 #  10  the window: no chunk starts that would end past --until (exit 3)
-#  11  none of the ten names the GPU stages unset reaches a tool, the tier and
+#  11  none of the eleven names the GPU stages unset reaches a tool (round 3's
+#      G3G's CFT_HIP_PROG_CHUNK among them), the tier and
 #      the device set as the stages set them
 #  12  a preflight plant not red at its count, green, echoing another plant or
 #      on another GPU refuses the start
@@ -123,7 +124,7 @@ import hashlib, json, os, re, struct, sys
 from pathlib import Path
 T = Path(__file__).resolve().parent.parent
 NAMES = ("CFT_DIVSQRT_FULL", "CFT_DIVSQRT_SEQ", "CFT_HIP_PLANT", "CFT_HIP_CHUNK", "CFT_HIP_PAGE",
-         "CFT_HIP_UPLOAD", "CFT_HIP_TIER", "CFT_TRANSCEND_MINPREC", "XCL_EMULATION_MODE",
+         "CFT_HIP_UPLOAD", "CFT_HIP_PROG_CHUNK", "CFT_HIP_TIER", "CFT_TRANSCEND_MINPREC", "XCL_EMULATION_MODE",
          "CFT_SEGRUN_PLANT", "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "HIP_VISIBLE_DEVICES",
          "CFT_HIP_INFO")
 DEV = ("NVIDIA GeForce RTX 5060 Ti (sm_120, 36 multiprocessors, bus 0000:05:00.0, 16283 MiB), HIP "
@@ -582,13 +583,13 @@ c10() {  # the window: no chunk starts that would end past --until
   camp s10 plan3.txt --until "$u"; rc=$?
   [ $rc = 0 ] || fail "a window of 3 h: exit $rc"
 }
-c11() {  # the ten names never reach a tool; the tier and the device as the stages set them
+c11() {  # the eleven names never reach a tool; the tier and the device as the stages set them
   reset s11
   local x="EXPORTED"   # every exported value a sentinel no run sets itself
   CFT_DIVSQRT_FULL=$x CFT_DIVSQRT_SEQ=$x CFT_HIP_PLANT=$x CFT_HIP_CHUNK=$x CFT_HIP_PAGE=$x CFT_HIP_UPLOAD=$x \
-  CFT_HIP_TIER=$x CFT_TRANSCEND_MINPREC=$x XCL_EMULATION_MODE=$x CFT_SEGRUN_PLANT=$x \
+  CFT_HIP_PROG_CHUNK=$x CFT_HIP_TIER=$x CFT_TRANSCEND_MINPREC=$x XCL_EMULATION_MODE=$x CFT_SEGRUN_PLANT=$x \
   HIP_VISIBLE_DEVICES=$x CUDA_VISIBLE_DEVICES=$x CFT_HIP_INFO=$x camp s11 plan1.txt; local rc=$?
-  [ $rc = 0 ] || { fail "with the ten exported the run exited $rc: $(tail -n 1 "$T/run.txt")"; return; }
+  [ $rc = 0 ] || { fail "with the eleven exported the run exited $rc: $(tail -n 1 "$T/run.txt")"; return; }
   "$PY" -B -c "
 import json, sys
 bad, n = [], 0

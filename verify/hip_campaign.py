@@ -57,7 +57,7 @@ chunk is not recorded; 3: the window ended or the run was interrupted,
 resumable; 4: refused to start.
 
 Every path is an argument; the script reads no variable of its own. Each
-tool runs with the ten names verify/run.sh's GPU stages unset removed
+tool runs with the eleven names verify/run.sh's GPU stages unset removed
 from its environment, the tier set by CFT_HIP_TIER for each command that
 opens a handle under one, and the device chosen as the stages choose it.
 The device probe names generic (CFT_HIP_TIER=generic, since round 3's
@@ -82,11 +82,12 @@ import time
 from fractions import Fraction
 from pathlib import Path
 
-# verify/run.sh's hip_setup unsets these ten before any GPU run (its comment
-# says why each); the campaign removes them from every tool's environment
+# verify/run.sh's hip_setup unsets these eleven before any GPU run (its
+# comment says why each; CFT_HIP_PROG_CHUNK since round 3's G3G); the
+# campaign removes them from every tool's environment
 UNSET = ("CFT_DIVSQRT_FULL", "CFT_DIVSQRT_SEQ", "CFT_HIP_PLANT", "CFT_HIP_CHUNK",
-         "CFT_HIP_PAGE", "CFT_HIP_UPLOAD", "CFT_HIP_TIER", "CFT_TRANSCEND_MINPREC",
-         "XCL_EMULATION_MODE", "CFT_SEGRUN_PLANT")
+         "CFT_HIP_PAGE", "CFT_HIP_UPLOAD", "CFT_HIP_PROG_CHUNK", "CFT_HIP_TIER",
+         "CFT_TRANSCEND_MINPREC", "XCL_EMULATION_MODE", "CFT_SEGRUN_PLANT")
 SELECT = ("CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "HIP_VISIBLE_DEVICES", "CFT_HIP_INFO")
 TOOLS = {"A": "hip-fmadiff", "B": "hip-progdiff", "C": "hip-corpus", "D": "hip-corpus"}
 OPS, STREAMS, FMTS = ("fma", "add", "sub", "mul"), ("study", "edge"), ("fp256", "fp128")

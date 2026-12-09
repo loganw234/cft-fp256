@@ -1923,8 +1923,9 @@ hip_devpart() { sed -n 's/^cft hip: hip:0 = \(.*\); this libcft: .*/\1/p'; }
 # <leg log>: its device lines - every `cft hip: ` line but a plant build's
 # `cft hip: CFT_HIP_CHUNK=<n>`, which backend_hip.cpp prints at open beside
 # the device's line and which names no device (counted as one, it failed
-# every chunk-crossing run of the plants' build)
-hip_devlines() { grep '^cft hip: ' "$1" | grep -vE '^cft hip: CFT_HIP_CHUNK=[0-9]+$'; }
+# every chunk-crossing run of the plants' build), and every build's `cft
+# hip: CFT_HIP_PROG_CHUNK=<kmax or n>` (round 3's G3G), printed the same way
+hip_devlines() { grep '^cft hip: ' "$1" | grep -vE '^cft hip: (CFT_HIP_CHUNK=[0-9]+|CFT_HIP_PROG_CHUNK=(kmax|[0-9]+))$'; }
 # <leg log> <leg>: every GPU process of the leg named the stage's device
 hip_named() {
   local n m odd
@@ -2053,14 +2054,18 @@ hip_captured() {
 hip_setup() {
   local -a extra=("$@")
   # A variable the caller's shell exports must not change what a run here
-  # is. cert2.ENVIRONMENT_NAMES lists the 24 that libcft and cft-segrun
+  # is. cert2.ENVIRONMENT_NAMES lists the 25 that libcft and cft-segrun
   # read, and each is unset here or left out for a reason in the code.
   # Unset: divsqrt.c reads CFT_DIVSQRT_FULL and CFT_DIVSQRT_SEQ at every
   # cft_div and cft_sqrt, so an exported FULL=1 would make every
   # default-route run below the whole operation's, and no log would say
   # so; an inherited plant-build instrument (CFT_HIP_PLANT and _CHUNK, which
   # this stage sets run by run, _PAGE, _UPLOAD) would change every control
-  # of the plants' build; backend_hip.cpp reads CFT_HIP_TIER at every open,
+  # of the plants' build; CFT_HIP_PROG_CHUNK (round 3's G3G), read at every
+  # open of every build, would hold every program's chunk, off the adaptive
+  # rule, and refuse each call it is above the kmax of (hip-tier's leg
+  # prog-chunk sets it handle by handle); backend_hip.cpp reads
+  # CFT_HIP_TIER at every open,
   # so an exported tier would change unseen the tier of every leg that does
   # not name its own (round 3's G3D-1: hip_tier reads each leg's word) -
   # and since G3E, whose default is fixed, `hip` names generic after this
@@ -2077,13 +2082,13 @@ hip_setup() {
   # (host/Makefile refuses HIP=1 with XRT=1), while device-test reads
   # CFT_XRT_CAPS for its card plants, on an xclbin alone. A run that forces
   # a route names it on the command line it prints.
-  unset CFT_DIVSQRT_FULL CFT_DIVSQRT_SEQ CFT_HIP_PLANT CFT_HIP_CHUNK CFT_HIP_PAGE CFT_HIP_UPLOAD CFT_HIP_TIER CFT_TRANSCEND_MINPREC XCL_EMULATION_MODE CFT_SEGRUN_PLANT
+  unset CFT_DIVSQRT_FULL CFT_DIVSQRT_SEQ CFT_HIP_PLANT CFT_HIP_CHUNK CFT_HIP_PAGE CFT_HIP_UPLOAD CFT_HIP_PROG_CHUNK CFT_HIP_TIER CFT_TRANSCEND_MINPREC XCL_EMULATION_MODE CFT_SEGRUN_PLANT
   # ...and held, as a process of this stage sees its environment (env, a
   # child of it): none of the unset names but the tier may reach a run.
   # CFT_TRANSCEND_MINPREC cannot change a result (transcend.c), so no leg's
   # bits would show it; the tier is read where it acts instead, on every
   # leg's device lines (the probe's below, and hip_tier's).
-  b=$(env | sed -n -E 's/^(CFT_DIVSQRT_FULL|CFT_DIVSQRT_SEQ|CFT_HIP_PLANT|CFT_HIP_CHUNK|CFT_HIP_PAGE|CFT_HIP_UPLOAD|CFT_TRANSCEND_MINPREC|XCL_EMULATION_MODE|CFT_SEGRUN_PLANT)=.*/\1/p' | tr '\n' ' ')
+  b=$(env | sed -n -E 's/^(CFT_DIVSQRT_FULL|CFT_DIVSQRT_SEQ|CFT_HIP_PLANT|CFT_HIP_CHUNK|CFT_HIP_PAGE|CFT_HIP_UPLOAD|CFT_HIP_PROG_CHUNK|CFT_TRANSCEND_MINPREC|XCL_EMULATION_MODE|CFT_SEGRUN_PLANT)=.*/\1/p' | tr '\n' ' ')
   if [ -n "$b" ]; then
     echo "FAIL  the environment: the stage's runs would inherit ${b% } - the unset above did not take, so a run here would not be the run its line names"
     return 1
@@ -2884,6 +2889,12 @@ stage hip "the GPU backend on this host's GPU through hip:0, in a copy of host/ 
 #   * hip-test's `depth` leg under the tier (round 3's G3F): every depth
 #     from 256 to the cap, 8,192, at fp64 and fp256 against a software handle
 #     at the same depth, its lines held to the cap (hip_depth_top);
+#   * hip-test's `prog-chunk` leg (round 3's G3G: CFT_HIP_PROG_CHUNK, a
+#     program's chunk held) on the default build and on the plants' build
+#     with no plant (the probe reads each held run's launches, the pool
+#     and kmax there, and the variable meets CFT_HIP_CHUNK), each opening
+#     its handles at both tiers, its count of opens held the log's
+#     `cft hip: CFT_HIP_PROG_CHUNK=` lines;
 #   * seq_check under the tier (`seq`'s command through hip:0 with
 #     CFT_HIP_TIER=fixed, the default depth), the golden model the
 #     authority: every program compared, 0 MISMATCH (VG3B's mutants of the
@@ -3301,6 +3312,41 @@ do_hip_tier() {
   hip_named "$g" "hip-test depth, fixed" || bad+=("hip-test depth under the tier: it did not name the stage's device")
   hip_tier "$g" "hip-test depth, fixed" fixed || bad+=("hip-test depth under the tier: its device line says another tier than fixed")
 
+  # ---- hip-test's prog-chunk leg (round 3's G3G): CFT_HIP_PROG_CHUNK, a
+  # program's chunk held, on handles the leg opens at both tiers with the
+  # variable set for that open alone - on the default build, then on the
+  # plants' build with no plant, where the probe reads each held run's
+  # launches, the pool and kmax, and the variable meets CFT_HIP_CHUNK. The
+  # leg counts its opens held; each printed `cft hip: CFT_HIP_PROG_CHUNK=`
+  # (hip_devlines leaves it out), and the log must hold that many
+  echo "== hip-test hip:0 -l prog-chunk, the default build and the plants' build with no plant"
+  for b in H P; do
+    g="$L/leg-prog-chunk-$b.txt"
+    t0=$(date +%s)
+    hip_cmd "$g" env CFT_HIP_INFO=1 "${!b}/hip-test" hip:0 -l prog-chunk; rc=$?    # HIP-TIER-PROG-CHUNK
+    line=$(grep -m1 '^[0-9]* checks, [0-9]* failed' "$g")
+    n=$(sed -n 's/^  prog-chunk: \([0-9]*\) handles opened with CFT_HIP_PROG_CHUNK set under CFT_HIP_INFO=1$/\1/p' "$g")
+    q=$(grep -cE '^cft hip: CFT_HIP_PROG_CHUNK=(kmax|[0-9]+)$' "$g")
+    what=$([ $b = H ] && echo "the default build" || echo "the plants' build, no plant")
+    why=""
+    { [ $rc -eq 0 ] && [ "${line%% *}" -gt 0 ] 2>/dev/null && [ "$(echo "$line" | cut -d' ' -f3)" = 0 ]; } || why="$why; exit $rc (${line:-no summary})"
+    { [ -n "$n" ] && [ "$n" -gt 0 ] && [ "$n" = "$q" ]; } || why="$why; the leg counts ${n:-no} opens held, and its log has $q CFT_HIP_PROG_CHUNK lines"
+    for e in generic fixed; do hip_devlines "$g" | grep -qF "; tier $e, " || why="$why; no device line of it says tier $e"; done
+    if [ $b = P ]; then
+      grep -q '^  a plant build; the probe present; CFT_HIP_PLANT unset;' "$g" || why="$why; it does not say a plant build with the probe and no plant"
+      case $line in *", 0 NOT RUN") ;; *) why="$why; NOT RUN in a plant build, which has the probe and CFT_HIP_CHUNK";; esac
+    else
+      grep -q '^  a default build; the probe absent; CFT_HIP_PLANT unset;' "$g" || why="$why; it does not say a default build with no plant"
+    fi
+    if [ -z "$why" ]; then
+      echo "  ok    hip-test -l prog-chunk, $what: $line ($(( $(date +%s) - t0 )) s); $n opens held, each with its line"
+      grep ': NOT RUN' "$g" | sed 's/^ */        /'
+    else
+      bad+=("hip-test hip:0 -l prog-chunk, $what$why")
+    fi
+    hip_named "$g" "hip-test prog-chunk, $what" || bad+=("hip-test prog-chunk, $what: it did not name the stage's device")
+  done
+
   # ---- seq_check under the tier: the golden model the authority
   echo "== seq_check --device hip:0, CFT_HIP_TIER=fixed"
   t0=$(date +%s)
@@ -3461,7 +3507,7 @@ progdiff fp128 edge mul 26728df98926a6b4510a84886ab138b32162948af7890cc4b7c46701
 # holds this line and the row to each other.
 HIP_TIER_CEILINGS="NVIDIA GeForce RTX 5060 Ti=1100;AMD Radeon RX 7600=1300"
 need hipcc gpu host-cc python mpmath
-stage hip-tier "the GPU backend's fixed tier (CFT_HIP_TIER=fixed, round 3; the default since G3E) on this host's GPU through hip:0, beside hip and sharing its set-up: the default first (hip:0 opened with CFT_HIP_TIER unset says tier fixed), then plants (round 3's 28, G3E's tier-old-default among them, each on its cheapest red and green without it, the differentials' own, the earlier rounds' program plants under the tier, a stray plant refused by name), then the differential streams held to their recorded sums, GPU-A's corpora under each tier against sw, the golden referee under each tier, hip-test's fixed and progtier legs, its depth leg to 8,192 under the tier and seq_check under the tier, each leg's log naming its device and its tier, its seconds against its ceiling; skipped by name without hipcc or a GPU" -- do_hip_tier
+stage hip-tier "the GPU backend's fixed tier (CFT_HIP_TIER=fixed, round 3; the default since G3E) on this host's GPU through hip:0, beside hip and sharing its set-up: the default first (hip:0 opened with CFT_HIP_TIER unset says tier fixed), then plants (round 3's 28, G3E's tier-old-default among them, each on its cheapest red and green without it, the differentials' own, the earlier rounds' program plants under the tier, a stray plant refused by name), then the differential streams held to their recorded sums, GPU-A's corpora under each tier against sw, the golden referee under each tier, hip-test's fixed and progtier legs, its depth leg to 8,192 under the tier, its prog-chunk leg (CFT_HIP_PROG_CHUNK held, round 3's G3G) on both builds and seq_check under the tier, each leg's log naming its device and its tier, its seconds against its ceiling; skipped by name without hipcc or a GPU" -- do_hip_tier
 
 # The same stage on the two other ways to build the backend for NVIDIA
 # (plan decision 3; Logan, 2026-11-10: "install CUDA 13 and make the recipe
