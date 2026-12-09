@@ -1000,7 +1000,7 @@ do_generated() {
   return $rc
 }
 need python
-stage generated "the committed output of seven generators still matches a fresh generation, by each one's --check (the Arduino copy of host/ and the project's figures, sidecars and gallery among them), and the status archive's packager can still package the tree, by its own --check" -- do_generated
+stage generated "the committed output of seven generators still matches a fresh generation, by each one's --check, and every error sentence a fixed buffer can cut fits it or is a named exception (host/tools/check_error_slots.py, read from the text, no compiler) (the Arduino copy of host/ and the project's figures, sidecars and gallery among them), and the status archive's packager can still package the tree, by its own --check" -- do_generated
 
 do_selfcheck() {
   HOSTMAKE "device-test$EXE" || return 1

@@ -69,7 +69,6 @@ PROG = 'src/program.c'
 REM = 'src/backend_remote.c'
 XRT = 'src/backend_xrt.cpp'
 HIP = 'src/backend_hip.cpp'
-ENV = (64, ASSUMED + "an environment variable's value, set by the operator of the process")
 
 # STR[(group, argument as written)] = (bound, why it holds): a bound is a
 # number, the name of a number derived from the code, or a recipe that reads
@@ -117,12 +116,9 @@ STR = {
     ('serve', 'cft_last_error()'): ('detail', 'as detail'),
     ('serve', 'cft_strerror(st)'): ('strerror', 'the longest cft_strerror text (derived)'),
     # the GPU backend (std::string, never cut in its own process)
-    ('hip', 'D.label'): (80, ASSUMED + '"<artifact> (<GPU name>)": the label carries the CALLER\'S artifact string, whole'),
-    ('hip', 'D->label'): (80, ASSUMED + 'as D.label'),
     ('hip', 'D->prop.name'): (64, ASSUMED + "the GPU's name"),
     ('hip', 'CFT_HIP_ARCH'): (40, ASSUMED + 'the build\'s architecture tokens'),
     ('hip', 'arch_of(D->prop)'): (40, ASSUMED + 'a gfx or sm name'),
-    ('hip', 'artifact'): (24, ASSUMED + '"hip:<ordinal>", but the caller\'s string is passed whole'),
     ('hip', 'platform_name()'): (6, '"amd" or "nvidia"'),
     ('hip', 'D.poison_why'): (200, ASSUMED + 'the sentence that poisoned the handle, built at fmt_str("%s failed: %s (%s)")'),
     ('hip', 'g_err'): (400, ASSUMED + 'the previous sentence, itself held to its own row'),
@@ -133,10 +129,7 @@ STR = {
     ('hip', 'kernel'): (CALLS(('check_launch', 2)), 'every literal it is called with'),
     ('hip', 'grammar'): (AS(HIP, 'grammar'), 'its one initialiser'),
     ('hip', 'tnm'): (AS(HIP, 'tnm'), 'its one assignment'),
-    ('hip', 'cv'): ENV, ('hip', 'iv'): ENV, ('hip', 'pv'): ENV, ('hip', 'tv'): ENV,
-    ('hip', 'u'): ENV, ('hip', 'v'): ENV,
     # the card's backend
-    ('xrt', 'artifact'): (120, ASSUMED + "the server operator's xclbin path"),
     ('xrt', 'e.what()'): (160, ASSUMED + "XRT's exception text"),
     ('xrt', 'w'): (160, ASSUMED + "XRT's exception text (e.what())"),
     ('xrt', 'J.what'): (AS(XRT, 'J.what'), 'every literal the job is given'),
@@ -145,9 +138,7 @@ STR = {
     ('xrt', 'D->caps_refusal'): (AS(XRT, 'D->caps_refusal'), 'its assignments'),
     ('xrt', 'buf'): (('intmax', XRT, r'char buf\[(\d+)\]', -1), 'a char buf[] filled by a bounded snprintf (each is its own row)'),
     ('xrt', 'why'): (320, ASSUMED + 'tile_select\'s why[320], or the image reader\'s reason'),
-    ('xrt', 'b'): ENV, ('xrt', 'cp'): ENV, ('xrt', 'u'): ENV, ('xrt', 'v'): ENV,
     ('xrt', 'cu.get_name()'): (32, ASSUMED + "a compute unit's name, as XRT gives it"),
-    ('xrt', 'nm'): ENV,
     ('xrt', 'one'): (15, 'char one[16], one "0x%x"'),
     ('xrt', 'known'): (100, 'the KNOWN_VERSIONS, six of them, ", 0x%x" each'),
     ('xrt', 'declared'): (128, ASSUMED + "the image's compute-unit names, space separated"),
@@ -161,6 +152,21 @@ STR = {
     ('xrt', 'how'): (100, ASSUMED + 'a short description of how a run failed'),
     ('xrt', 'name'): (CALLS(('instrument_seed', 0)), 'every literal it is called with'),
 }
+# Arguments that are a caller's or an operator's string, carried whole, which
+# no code bounds: left out of the worst case, each named once with its class.
+# (An ASSUMED bound would be a check that cannot fail; these are not hidden.)
+ARG_EXC = {
+    ('hip', 'D.label'): ('U', 'the caller artifact string, carried whole by fmt_str("%s (%s)") at '
+                              'backend_hip.cpp:2847; cut only at cft-serve, past about 600 characters. '
+                              'Follow-up: cap it where the label is built'),
+    ('hip', 'D->label'): ('U', 'as D.label'),
+    ('hip', 'artifact'): ('U', "the caller's artifact string, passed whole"),
+    ('xrt', 'artifact'): ('U', "the caller's artifact (the server operator's xclbin path), passed whole"),
+}
+for _g, _names in (('hip', ('cv', 'iv', 'pv', 'tv', 'u', 'v')), ('xrt', ('b', 'cp', 'u', 'v', 'nm'))):
+    for _n in _names:
+        ARG_EXC[(_g, _n)] = ('U', "an environment variable's value (or a token of one), set by the operator")
+
 STR_RE = [
     (re.compile(r'cft_op_name\(.*\)'), OPN, 'the table in cft_op_name'),
     (re.compile(r'cft_format_name\(.*\)'), FMN, 'the format table'),
@@ -441,6 +447,9 @@ def lookup(group, e):
     for k in ((group, e), (None, e)):
         if k in STR:
             return spec_value(STR[k][0], group)
+        if k in ARG_EXC:
+            CTX.setdefault('argexc_used', set()).add(k)
+            return 0
     for rx, spec, why in STR_RE:
         m = rx.fullmatch(e)
         if m:
@@ -750,6 +759,7 @@ def evaluate(srcs, exceptions=None):
     exceptions = EXCEPTIONS if exceptions is None else exceptions
     d = derive(srcs)
     CTX['d'] = d
+    CTX['argexc_used'] = set()
     problems, used, rows = [], set(), []
     for group, path, line, key, w, slot, extra in sites(srcs, d):
         where = '%s:%d' % (path, line)
@@ -768,6 +778,9 @@ def evaluate(srcs, exceptions=None):
         elif ek in exceptions:
             used.add(ek)
             problems.append('%s: on EXCEPTIONS but it fits (margin %d): remove the entry: %s' % (where, s.margin, key))
+    for k in ARG_EXC:
+        if k not in CTX['argexc_used']:
+            problems.append('ARG_EXC entry matches no argument: %s' % (k,))
     for ek in exceptions:
         if ek not in used:
             problems.append('EXCEPTIONS entry matches no site: %s' % (ek,))
@@ -818,6 +831,15 @@ def mutants(srcs):
 
 
 def main(argv):
+    # verify/run.sh calls a failing --check STALE, and tells the reader to
+    # regenerate, when its output matches stale|differs from a fresh|has
+    # drifted from host/. Running this script fixes nothing, so no line it
+    # prints may match (a sentence quoted in a failure could).
+    import builtins
+
+    def print(*a):
+        builtins.print(*[re.sub(r'(?i)(stale|differs from a fresh|has drifted from host/)',
+                                lambda m: m.group(0)[0] + '_' + m.group(0)[1:], str(x)) for x in a])
     srcs = load(argv[argv.index('--host') + 1] if '--host' in argv else HOST)
     problems, rows, d = evaluate(srcs)
     if '--list' in argv:
