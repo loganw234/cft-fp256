@@ -31418,3 +31418,35 @@ The plant depth-clamp itself, unmutated: red at the tip, 30 failed of 108 on bot
 - **"Four formats if at most +30 s":** the bound could not be met even at two formats (+67 s on the RX 7600 across the stage's four runs of the leg); the lead accepted that and said not to cut further.
 - **seq_check's deep run:** nothing wrong; the brief's bound of +120 s a GPU held on the RX 7600 (+36.8 s) and not on the 5060 Ti (+218.2 s quiet), so its other branch applies: the stage stays at 2,048 with its comment, the 8,192 run by hand.
 - The brief's line numbers held at the base (READ, the ledger's first entry).
+
+## 2026-12-09 - the GPU backend's round 3, parcel G3F's merge, the lead's: the merge, verifier VG3F (no (a), no (b)), its notes, and the RTX 5060 Ti's `hip` time (the lead)
+
+**The merge** (branch merge-g3f, on main e383f71b, the parcel's own base): 63af12de, G3F at 6ec214d7 (two commits on e383f71b, dcca4353 and 6ec214d7). Main had not moved since the base, so the merge is the tip's tree: host/ is e44b446b and certificates/ 3a534c54 at both (READ), and `git diff --shortstat e383f71b 63af12de` is the parcel's 16 files, +509 -154.
+
+**Verified** by verifier VG3F (Sonnet), 2026-12-09, at 6ec214d7, from bundle clones of the tip with `--require-all` inside the lead's locks: no (a), no (b).
+- **`hip` and `hip-tier` on each GPU, all PASS, 0 inner skips,** with G3F's counts at its tip: `hip` RED 16, GREEN 9, ok 361, NOTE 0, FAIL 0, 123 device lines and 26 CHUNK lines; `hip-tier` RED 57, GREEN 18, ok 45 (the base's 44 and the depth leg's), NOTE 0, FAIL 0. The plant depth-clamp is red with 108 checks, 30 failed.
+
+  | GPU | run | `hip` | `hip-tier` |
+  |---|---|---|---|
+  | RX 7600 | 05:50 to 06:38, load 0.05 at the start | 1,684 s (row 1,800 s) | 1,198 s (ceiling 1,300 s) |
+  | RTX 5060 Ti | 06:30 to 07:07, the desktop's CPU a mean 8 % and at most 25 % by its sampler | 1,243 s (row 1,200 s) | 998 s (ceiling 1,100 s) |
+
+- **Against the lead's base logs** (the GPU round's replay-1208), with its own masks: the RX 7600's `hip` log differs in 41 blocks, every one of a class G3F names (the open leg's opens and refusals, the depth leg's depths and wording, the plant's counts, the two GREEN depth rows, device-test's row at 8,192, the `hip_depth_top` line); the 5060 Ti's differ in the same kinds. `hip-tier`'s were compared by line, not aligned into G3F's six blocks.
+- **Ten mutants on the 5060 Ti** (`hip-test -l open,depth -s small`, the fixed tier by default; the control 276 checks, 0 failed). Eight red by name:
+  - the cap back to 2,048 (8 failed) and at 16,384 (2);
+  - the sentence's "honours" spelled "honors" (2), and the sentence lengthened past 319 characters (2, by the tail check);
+  - the reference opened at D/2 (36), and the D/2 handle opened at D (12);
+  - its own: every handle clamped at 4,096 in device.c (7), and the kernel's copy clamped at 4,096 in the plants' build (4 of 113 at 8,192 only; 114 and 0 without the plant).
+  - Two green, both below.
+- **Also clean:** `test-hip-stage.sh` without a GPU (19 cases, 0 failed); the docs index, `project_figures --check`, `sync.py --check` (39 files) and `make_seq_corpus.py --check` (192 cases); `git grep -I @@` (the same 9 lines at both revisions); no getenv added; seq_exec.h, the kernels and the tiers unchanged.
+- **The bench,** G3F's g3f_bench.c by its sha256: the RX 7600 at 8,192 (fp64, 65,536 lanes) 14,037 lanes a second, G3F's figure; the 5060 Ti's REPEAT 64 against REPEAT 1 within about 2 % of G3F's table (99.7 % at 8,192).
+- **The refusal's length, MEASURED** by a C program on the tip's libcft: 299 characters at `hip:0`, 308 at `hip:4294967295`, whole at a 25-character artifact and cut at 26, as G3F's entry says.
+- **Its one wording note,** verify/run.sh's section-d comment ("past the 120 s a GPU that parcel allowed it"), is corrected in the lead's commit, words only.
+
+**Known limits the parcel's entry lacks** (the verifier's two green mutants):
+- **The static slot moved from 8,191 to 8,190** (hip_test.c's leg_depth, `slot_image(..., D - 1)` and `TOP - 1` to `- 2`) stays green: the walk still reaches slot 8,191 by wrapping, so the top slot is still checked, but nothing checks the image's slot against the number its run line prints.
+- **A defect at the top slot in seq_exec.h itself,** which the GPU and libcft's software reference compile alike, passes the depth leg: a differential leg cannot see what both sides share. A golden-model comparison at 8,192 would see it. The `hip` stage's seq_check runs at 2,048 (the reason is in G3F's entry and in run.sh's section d), and the runs at 8,192 are G3F's by hand.
+
+**The RTX 5060 Ti's `hip` time.** VG3F's 1,243 s is past the `hip` row's 1,200 s, a figure verify/run.sh does not enforce. G3F's own run at dcca4353 took 1,120 s and G3E's merge 1,058 s; host/ is the same tree at dcca4353 and the tip, and verify/ differs by comments. The timed lines in the log account for 22 s of the ~120 s. NOT EXPLAINED; the merge's quiet run, below, is the second sample.
+
+**Before the push:** not yet (below, in the completion commit).
