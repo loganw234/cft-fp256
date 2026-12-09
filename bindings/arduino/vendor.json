@@ -21,7 +21,7 @@
     {
       "source": "host/include/cft.h",
       "dest": "src/cft/include/cft.h",
-      "sha256": "ee08cae4e6d3684ce4181016bde7258b704e58a7eb20e6081d4bdc2107d5a027"
+      "sha256": "07bc030de2a80026870032c7c857ed2a8598b8e809674a7b71a0e055932f32a1"
     },
     {
       "source": "host/include/cft_config.h",
@@ -41,7 +41,7 @@
     {
       "source": "host/src/backend.h",
       "dest": "src/cft/src/backend.h",
-      "sha256": "4fac7c98a04cf8beadcb675874b35c73fa91534af18e568c1c4da9fa8299c717"
+      "sha256": "efecc51ad78fd9c94f383252882f4245790287c06f0c06a787695e095b127bee"
     },
     {
       "source": "host/src/backend_remote.c",
@@ -86,7 +86,7 @@
     {
       "source": "host/src/device.c",
       "dest": "src/cft/src/device.c",
-      "sha256": "39a1f45b4fbe0083e8595c108cbcc580a7d479b7867f998c9be24ebbe9ba4ff5"
+      "sha256": "c857403900a394826ff8bfeddbb7c10916f26d61c66bc4f8bca2236f1501cda5"
     },
     {
       "source": "host/src/divfull_images.h",

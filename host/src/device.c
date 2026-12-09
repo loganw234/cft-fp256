@@ -706,24 +706,25 @@ CFT_API cft_status cft_open_ex(const cft_open_args *args, cft_device **out)
          * caller's, as a software handle is: the GPU backend runs the
          * program the loader held to the handle's max_scratch, at that
          * depth (backend_hip.cpp), so the assignment below IS the open.
-         * Up to CFT_HIP_SCRATCH_MAX (backend.h), the card's 2,048; past
-         * it, refused by name. The card's sentence below stays the
-         * card's, and 0 is the software executor's 256, as before. */
+         * Up to CFT_HIP_SCRATCH_MAX (backend.h), 8,192, the deepest U50
+         * image built (revision 8's rev8d); past it, refused by name.
+         * The card's sentence below stays the card's, and 0 is the
+         * software executor's 256, as before. The sentence is 299
+         * characters at hip:0, inside the error slot's 319
+         * (CFT_ERRMSG_MAX): the one before G3F was 348 or 349 and lost
+         * its end, the software handle's 32,768 with it. */
         if (args->artifact && strncmp(args->artifact, "hip:", 4) == 0) {
             if (depth > CFT_HIP_SCRATCH_MAX) {
                 cft_set_error("cft_open_ex: scratch_depth %lu is past the "
                               "%lu slots a lane the GPU backend honours for "
-                              "%s: a GPU's scratch is device memory, %lu "
-                              "bytes a slot a lane, so a depth of D costs D "
-                              "x %lu bytes a lane of a program that indexes, "
-                              "and %lu is the card's depth, which this cap "
-                              "follows; a software handle - cft_open_ex with "
-                              "no artifact - takes up to %lu",
+                              "%s (the deepest U50 image built): a GPU's "
+                              "scratch is device memory, %lu bytes a slot a "
+                              "lane, the whole depth for a program that "
+                              "indexes; a software handle - cft_open_ex "
+                              "with no artifact - takes up to %lu",
                               (unsigned long)depth,
                               (unsigned long)CFT_HIP_SCRATCH_MAX,
                               args->artifact, (unsigned long)sizeof(cft_bn),
-                              (unsigned long)sizeof(cft_bn),
-                              (unsigned long)CFT_HIP_SCRATCH_MAX,
                               (unsigned long)CFT_OPEN_SCRATCH_MAX);
                 return CFT_ERR_UNSUPPORTED;
             }

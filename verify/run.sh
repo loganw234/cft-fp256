@@ -1847,10 +1847,11 @@ stage remote "the remote backend on loopback: cft-serve started and stopped by P
 #     check --device hip:0, run from this tree so that its history leg has
 #     the repository), every case cft-segrun remakes made on the GPU but
 #     deepwrap-fp64-2048, which cft-segrun refuses beside a device;
-#   * device-test -n 96, -b -n 96 and --scratch-depth 2048: NOT COMPARED a
+#   * device-test -n 96, -b -n 96 and --scratch-depth 8192: NOT COMPARED a
 #     failure, NOT TESTED and NOT RUN a NOTE where they move from round 2's
 #     counts; hip-test -s small, leg by leg, and round 2's aug, indexed (at
-#     -s all), depth and divsqrt legs;
+#     -s all), depth (to 8,192 since round 3's G3F, its lines held to the
+#     cap) and divsqrt legs;
 #   * augmented_check.py and divsqrt_check.py (the default and the
 #     whole-operation routes) through hip:0, each held to the software
 #     handle's count in the same run; the formatOf sets (754-2019 5.4.1),
@@ -2004,6 +2005,26 @@ hip_proof() {
       }
       printf "24 route-proof lines, each naming its forced route: the chunk route head%s after the marker program - no program ran, an absence a host fallback would also show (VG2C note 1); the program route head%s; the whole operation head%s; reach 0 and lane pool 0 on all\n", heads["chunk"], heads["program"], heads["whole"]
     }' "$1"
+}
+# <log of hip-test -l depth> (round 3's G3F): the leg reached the cap. Its
+# line a depth says the walk and the static slot at depth - 1 were held to
+# a software handle opened at that depth, and the walk told from one at half
+# of it; the depths read must be 256 to 8,192 (CFT_HIP_SCRATCH_MAX,
+# backend.h), each line's slot its depth - 1 and its half its depth / 2.
+# Prints the depths read; returns 1, saying what it read, otherwise - a leg
+# whose handles did not open at a depth prints no line for it.
+hip_depth_top() {
+  local ds
+  ds=$(awk '/^  depth [0-9]+: the walk, plain and strict, and slot [0-9]+ held to the software handle at [0-9]+; the plain walk told from one at [0-9]+$/ {
+              d = $2; sub(/:$/, "", d); a = $17; sub(/;$/, "", a)
+              if ($10 == d - 1 && a == d && $25 == d / 2) printf "%s ", d
+            }' "$1")
+  if [ "$ds" = "256 512 1024 2048 4096 8192 " ]; then
+    echo "the depth leg's lines: ${ds% }, each held to a software handle at its depth, slot depth - 1 run, the walk told from half the depth"
+  else
+    echo "the depth leg's lines read '${ds% }', where 256 512 1024 2048 4096 8192 are wanted, each with slot depth - 1 and half the depth: the leg did not reach the cap, 8,192"
+    return 1
+  fi
 }
 hip_sum() { sha256sum "$1" 2>/dev/null | cut -c1-64; }
 hip_same() { if [ -n "$1" ] && [ "$1" = "$2" ]; then echo "= sw"; else echo "${1:-none}"; fi; }
@@ -2513,13 +2534,19 @@ PY
 
   # ---- d. seq_check, the `seq` stage's command, through the device: at
   # the default depth, and opened at 2,048 slots (--device-depth, G2B's
-  # cft_open_ex), where the indexed corpus and the deep programs run at the
-  # card's depth. hip:N publishes the software handle's features since
-  # round 2, so a program NOT COMPARED for a bit it does not publish is a
-  # failure now, its line printed as before; the positive lines must say
-  # so. The indexed corpus's "refused by both" (an index at its source's
+  # cft_open_ex), where the indexed corpus and the deep programs run at
+  # revision 7's depth. It stays at 2,048 though hip:N opens at 8,192 since
+  # round 3's G3F: at 8,192 the run took 37 s more on the RX 7600 and 218 s
+  # more on the RTX 5060 Ti (generic, after a warm-up, the desktop quiet:
+  # 236.7 s at 2,048 against 454.9 s at 8,192), past the 120 s a GPU that
+  # parcel allowed it; the 8,192 runs are recorded by hand in its VALIDATION
+  # entry, and hip-test's depth leg and device-test run at 8,192 here. hip:N
+  # publishes the software handle's features since round 2, so a program
+  # NOT COMPARED for a bit it does not publish is a failure now, its line
+  # printed as before; the positive lines must say so. The indexed
+  # corpus's "refused by both" (an index at its source's
   # length, the host's bound check) is not such a line: it is shown.
-  for dp in "" 2048; do
+  for dp in "" 2048; do    # HIP-SEQ-DEPTH
     echo "== seq_check --device hip:0${dp:+ --device-depth $dp}"
     t0=$(date +%s)
     f="$L/seq${dp:+-$dp}.txt"
@@ -2558,11 +2585,12 @@ PY
   line=$(grep -m1 '^corpus check --device hip:0: ' "$L/corpus.txt")
   # Its count line held: the one case refused by name is deepwrap-fp64-2048
   # - cft-segrun's usage refusal of a stated depth beside a device
-  # (host/tools/segrun.c), not the GPU's: G2B's hip:N opens at 2,048, but
-  # cft-segrun does not ask - and augsum-fp64, whose AUGERR needs AUGADD,
-  # is made on hip:0 since G2A, in no refusal. corpus.py fails unless every
-  # case is remade and held or refused as expected, so with that one
-  # refusal the count remade (18 at 2026-11-17) is every other case.
+  # (host/tools/segrun.c), not the GPU's: hip:N opens at up to 8,192 (2,048
+  # from G2B to G3F), but cft-segrun does not ask - and augsum-fp64, whose
+  # AUGERR needs AUGADD, is made on hip:0 since G2A, in no refusal.
+  # corpus.py fails unless every case is remade and held or refused as
+  # expected, so with that one refusal the count remade (18 at 2026-11-17)
+  # is every other case.
   n=$(printf '%s\n' "$line" | sed -n 's/^corpus check --device hip:0: \([0-9]*\) cases remade .*/\1/p')
   r=$(printf '%s\n' "$line" | sed -n 's/.*; \([0-9]*\) refused by name as expected.*/\1/p')
   s=$(printf '%s\n' "$line" | sed -n 's/.*; [0-9]* refused by name as expected (\(.*\))$/\1/p')
@@ -2576,14 +2604,15 @@ PY
   hip_named "$L/corpus.txt" "the certificate corpus" || bad+=("the certificate corpus: a run did not name the stage's device")
   hip_tier "$L/corpus.txt" "the certificate corpus" generic || bad+=("the certificate corpus: a run's device line says another tier than generic")
 
-  # ---- f. device-test, both legs, and at 2,048 scratch slots (G2B's
-  # depth, a few seconds). Since round 2 hip:N publishes the software
-  # handle's features, so a NOT COMPARED line (a leg the device cannot be
-  # compared on) is a failure; NOT TESTED and NOT RUN are what a tile or an
-  # HBM channel it has not got leaves, a NOTE where they move from round
-  # 2's counts (17 and 4, 23 and 0, 9 and 4: G2B's, G2C's at the merge)
-  echo "== device-test hip:0 -n 96, then -b -n 96, then --scratch-depth 2048 -n 96"
-  for e in ":17:4" "-b:23:0" "--scratch-depth 2048:9:4"; do
+  # ---- f. device-test, both legs, and at 8,192 scratch slots (the cap
+  # since round 3's G3F; G2B's 2,048 before it; a few seconds). Since
+  # round 2 hip:N publishes the software handle's features, so a NOT
+  # COMPARED line (a leg the device cannot be compared on) is a failure;
+  # NOT TESTED and NOT RUN are what a tile or an HBM channel it has not got
+  # leaves, a NOTE where they move from round 2's counts (17 and 4, 23 and
+  # 0, 9 and 4: G2B's, G2C's at the merge; 9 and 4 at 8,192 too, G3F's)
+  echo "== device-test hip:0 -n 96, then -b -n 96, then --scratch-depth 8192 -n 96"
+  for e in ":17:4" "-b:23:0" "--scratch-depth 8192:9:4"; do    # HIP-DEVTEST-DEPTH
     b=${e%%:*}; want=${e#*:}
     g="$L/devtest${b:+-${b//[ -]/}}.txt"
     (cd "$H" && hip_cmd "$g" env CFT_HIP_INFO=1 ./device-test hip:0 $b -n 96); rc=$?
@@ -2635,6 +2664,8 @@ PY
     hip_named "$L/hiptest-${n/:/-}.txt" "hip-test ${n}" || bad+=("hip-test $n: it did not name the stage's device")
     hip_tier "$L/hiptest-${n/:/-}.txt" "hip-test ${n}" generic || bad+=("hip-test $n: its device line says another tier than generic")
   done
+  # the depth leg reached the cap, 8,192, every depth below it held too (round 3's G3F)
+  if r=$(hip_depth_top "$L/hiptest-depth.txt"); then echo "        $r"; else bad+=("hip-test hip:0 -l depth: $r"); fi    # HIP-DEPTH-TOP
 
   # ---- h. augmentedAddition through the API (G2A): augmented_check.py on
   # the software handle and through hip:0, as many comparisons on the GPU
@@ -2850,6 +2881,9 @@ stage hip "the GPU backend on this host's GPU through hip:0, in a copy of host/ 
 #     plants' build with no plant they are the plants' controls, above,
 #     their route proofs read), the `fixed` leg's (a) read by its device
 #     lines: "" fixed, generic generic, fixed fixed (hip_grammar);
+#   * hip-test's `depth` leg under the tier (round 3's G3F): every depth
+#     from 256 to the cap, 8,192, at fp64 and fp256 against a software handle
+#     at the same depth, its lines held to the cap (hip_depth_top);
 #   * seq_check under the tier (`seq`'s command through hip:0 with
 #     CFT_HIP_TIER=fixed, the default depth), the golden model the
 #     authority: every program compared, 0 MISMATCH (VG3B's mutants of the
@@ -3247,6 +3281,26 @@ do_hip_tier() {
     fi
   done
 
+  # ---- hip-test's depth leg under the tier (round 3's G3F): every depth
+  # to the cap, 8,192, at fp64 and fp256, each against a software handle
+  # at the same depth - fp256's programs on the fixed tier's kernel
+  # (k_seq_fx) at the depths a program compiled for a U50 image opens at;
+  # the leg's lines held to the cap (hip_depth_top)
+  echo "== hip-test hip:0 -l depth -s small, CFT_HIP_TIER=fixed (the default build)"
+  g="$L/leg-depth.txt"
+  t0=$(date +%s)
+  hip_cmd "$g" env CFT_HIP_INFO=1 CFT_HIP_TIER=fixed "$H/hip-test" hip:0 -l depth -s small; rc=$?    # HIP-TIER-DEPTH
+  line=$(grep -m1 '^[0-9]* checks, [0-9]* failed' "$g")
+  if [ $rc -eq 0 ] && [ "${line%% *}" -gt 0 ] 2>/dev/null && [ "$(echo "$line" | cut -d' ' -f3)" = 0 ] \
+     && r=$(hip_depth_top "$g"); then
+    echo "  ok    hip-test -l depth under CFT_HIP_TIER=fixed: $line ($(( $(date +%s) - t0 )) s)"
+    echo "        $r"
+  else
+    bad+=("hip-test hip:0 -l depth under CFT_HIP_TIER=fixed: exit $rc (${line:-no summary})$(r=$(hip_depth_top "$g") || echo "; $r")")
+  fi
+  hip_named "$g" "hip-test depth, fixed" || bad+=("hip-test depth under the tier: it did not name the stage's device")
+  hip_tier "$g" "hip-test depth, fixed" fixed || bad+=("hip-test depth under the tier: its device line says another tier than fixed")
+
   # ---- seq_check under the tier: the golden model the authority
   echo "== seq_check --device hip:0, CFT_HIP_TIER=fixed"
   t0=$(date +%s)
@@ -3407,7 +3461,7 @@ progdiff fp128 edge mul 26728df98926a6b4510a84886ab138b32162948af7890cc4b7c46701
 # holds this line and the row to each other.
 HIP_TIER_CEILINGS="NVIDIA GeForce RTX 5060 Ti=1100;AMD Radeon RX 7600=1300"
 need hipcc gpu host-cc python mpmath
-stage hip-tier "the GPU backend's fixed tier (CFT_HIP_TIER=fixed, round 3; the default since G3E) on this host's GPU through hip:0, beside hip and sharing its set-up: the default first (hip:0 opened with CFT_HIP_TIER unset says tier fixed), then plants (round 3's 28, G3E's tier-old-default among them, each on its cheapest red and green without it, the differentials' own, the earlier rounds' program plants under the tier, a stray plant refused by name), then the differential streams held to their recorded sums, GPU-A's corpora under each tier against sw, the golden referee under each tier, hip-test's fixed and progtier legs and seq_check under the tier, each leg's log naming its device and its tier, its seconds against its ceiling; skipped by name without hipcc or a GPU" -- do_hip_tier
+stage hip-tier "the GPU backend's fixed tier (CFT_HIP_TIER=fixed, round 3; the default since G3E) on this host's GPU through hip:0, beside hip and sharing its set-up: the default first (hip:0 opened with CFT_HIP_TIER unset says tier fixed), then plants (round 3's 28, G3E's tier-old-default among them, each on its cheapest red and green without it, the differentials' own, the earlier rounds' program plants under the tier, a stray plant refused by name), then the differential streams held to their recorded sums, GPU-A's corpora under each tier against sw, the golden referee under each tier, hip-test's fixed and progtier legs, its depth leg to 8,192 under the tier and seq_check under the tier, each leg's log naming its device and its tier, its seconds against its ceiling; skipped by name without hipcc or a GPU" -- do_hip_tier
 
 # The same stage on the two other ways to build the backend for NVIDIA
 # (plan decision 3; Logan, 2026-11-10: "install CUDA 13 and make the recipe

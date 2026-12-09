@@ -533,8 +533,9 @@ CFT_API void       cft_close(cft_device *dev);
  *                   SOFTWARE backend, the scratch slots a lane: a
  *                   power of two in 1..32768, the deepest a tile can
  *                   publish (CAPS2[3:0] is a four-bit log2); on a GPU
- *                   (hip:N, a HIP=1 build) likewise, up to the card's
- *                   2,048; an xclbin or a cft:// artifact is refused one.
+ *                   (hip:N, a HIP=1 build) likewise, up to 8,192, the
+ *                   deepest U50 image built (revision 8's deep single);
+ *                   an xclbin or a cft:// artifact is refused one.
  *
  * The depth is part of what a program MEANS, not only how much it may
  * hold (docs/SEQUENCER.md, revision 7): a non-strict STX or LDX reduces

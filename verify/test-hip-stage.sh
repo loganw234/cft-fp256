@@ -61,6 +61,17 @@
 #      generic (HIP-CORPUS-TIER), the default leg's env -u CFT_HIP_TIER
 #      (HIP-TIER-DEFAULT) and the plant's two rows in HIP_TIER_PLANTS; a
 #      copy without each is red, naming it.
+# Round 3's G3F (hip:N's scratch cap 8,192), no GPU:
+#  24. the depths the stages run, each on its marked line: hip's
+#      device-test at --scratch-depth 8192 (HIP-DEVTEST-DEPTH), its
+#      seq_check depths (HIP-SEQ-DEPTH), its reading of the depth leg's
+#      lines to the cap (HIP-DEPTH-TOP), hip-tier's depth leg under
+#      CFT_HIP_TIER=fixed (HIP-TIER-DEPTH) and that leg's tier read; a copy
+#      without each is red, naming it;
+#  25. hip_depth_top, its text taken from the runner, fed made logs: the
+#      depth leg's six lines to 8,192 pass; a leg stopping at 2,048, a top
+#      line at slot 4,095 and one told from 8,192 rather than 4,096 each
+#      fail.
 # With --gpu, on a host where the stage runs - HIP_ROOT, HIP_PLATFORM and
 # HIP_DEVICE as for the stage, and ROOT's own top-level entries linked into
 # the scratch tree - each a real build in a run of its own:
@@ -123,7 +134,8 @@ trap 'rm -rf "$T"' EXIT
 FAILS=0
 CASES=0
 
-for m in '^# ---- the GPU backend' '^# ---- report' 'HIP-OPEN-PROBE' 'HIP-PLANT-RUN' 'HIP-PLANTS-BUILD' '^stage hip '          'HIP-TIER-GENERIC' 'HIP-CORPUS-TIER' 'HIP-TIER-DEFAULT' '^hip_grammar() {'; do
+for m in '^# ---- the GPU backend' '^# ---- report' 'HIP-OPEN-PROBE' 'HIP-PLANT-RUN' 'HIP-PLANTS-BUILD' '^stage hip '          'HIP-TIER-GENERIC' 'HIP-CORPUS-TIER' 'HIP-TIER-DEFAULT' '^hip_grammar() {' \
+         'HIP-DEVTEST-DEPTH' 'HIP-SEQ-DEPTH' 'HIP-DEPTH-TOP' 'HIP-TIER-DEPTH' '^hip_depth_top() {'; do
   grep -q "$m" "$RUNSH" || { echo "FAIL  $RUNSH has lost '$m', which this test reads"; exit 1; }
 done
 
@@ -437,6 +449,66 @@ if [ -z "$w0" ] && [ "$w1" = HIP-OPEN-PROBE ] && [ "$w2" = HIP-TIER-GENERIC ] &&
 else
   FAILS=$((FAILS + 1))
   echo "  FAIL  21. the tier words: the runner lacks '$w0' (none wanted); the copies lack '$w1', '$w2', '$w3', '$w4', '$w5', '$w6' (each its own marker wanted)"
+fi
+
+# 24. the depths the stages run (round 3's G3F), each on its marked line:
+# hip's device-test row at --scratch-depth 8192 (HIP-DEVTEST-DEPTH), its
+# seq_check depths (HIP-SEQ-DEPTH), its reading of the depth leg's lines
+# (HIP-DEPTH-TOP), and hip-tier's depth leg under CFT_HIP_TIER=fixed read
+# the same way (HIP-TIER-DEPTH); a copy with each moved back - 2,048, the
+# reading made a no-op, the tier generic - red, naming it
+SEQD=2048    # the deep run stays at 2,048 (run.sh, section d: 8,192 cost the 5060 Ti past the 120 s G3F allowed)
+depthwords() {  # <runner>: the words it lacks, by their markers
+  local out=""
+  grep 'HIP-DEVTEST-DEPTH' "$1" | grep -q '"--scratch-depth 8192:[0-9]*:[0-9]*"; do' || out="$out HIP-DEVTEST-DEPTH"
+  grep 'HIP-SEQ-DEPTH' "$1" | grep -q "^  for dp in \"\" $SEQD; do" || out="$out HIP-SEQ-DEPTH"
+  grep 'HIP-DEPTH-TOP' "$1" | grep -q '^  if r=$(hip_depth_top "$L/hiptest-depth.txt"); then ' || out="$out HIP-DEPTH-TOP"
+  grep 'HIP-TIER-DEPTH' "$1" | grep -q ' env CFT_HIP_INFO=1 CFT_HIP_TIER=fixed "$H/hip-test" hip:0 -l depth -s small; rc=' || out="$out HIP-TIER-DEPTH"
+  awk '/^  # ---- hip-test.s depth leg under the tier/ { on = 1 } on && /^  hip_tier "\$g" "hip-test depth, fixed" fixed / { n++ } END { exit n == 1 ? 0 : 1 }' "$1" || out="$out tier-read"
+  echo "${out# }"
+}
+v0=$(depthwords "$RUNSH")
+sed '/HIP-DEVTEST-DEPTH/s/"--scratch-depth 8192:/"--scratch-depth 2048:/' "$RUNSH" > "$T/dw-devtest.sh"
+sed "/HIP-SEQ-DEPTH/s/ $SEQD; do/ 2048X; do/" "$RUNSH" > "$T/dw-seq.sh"
+sed '/HIP-DEPTH-TOP/s/^  if r=.*/  :    # HIP-DEPTH-TOP/' "$RUNSH" > "$T/dw-top.sh"
+sed '/HIP-TIER-DEPTH/s/ CFT_HIP_TIER=fixed / CFT_HIP_TIER=generic /' "$RUNSH" > "$T/dw-tier.sh"
+sed '/^  hip_tier "\$g" "hip-test depth, fixed" fixed /d' "$RUNSH" > "$T/dw-read.sh"
+v1=$(depthwords "$T/dw-devtest.sh"); v2=$(depthwords "$T/dw-seq.sh"); v3=$(depthwords "$T/dw-top.sh")
+v4=$(depthwords "$T/dw-tier.sh"); v5=$(depthwords "$T/dw-read.sh")
+CASES=$((CASES + 1))
+if [ -z "$v0" ] && [ "$v1" = HIP-DEVTEST-DEPTH ] && [ "$v2" = HIP-SEQ-DEPTH ] && [ "$v3" = HIP-DEPTH-TOP ] \
+   && [ "$v4" = HIP-TIER-DEPTH ] && [ "$v5" = tier-read ]; then
+  echo "  ok    24. device-test at 8,192, seq_check at \"\" and $SEQD, the depth leg read to the cap in hip, and hip-tier's depth leg under fixed with its tier read; a copy without each is red, naming it"
+else
+  FAILS=$((FAILS + 1))
+  echo "  FAIL  24. the depths: the runner lacks '$v0' (none wanted); the copies lack '$v1', '$v2', '$v3', '$v4', '$v5' (each its own marker wanted)"
+fi
+
+# 25. hip_depth_top (round 3's G3F), the runner's own text, fed made logs of
+# hip-test -l depth: its six depths to the cap pass; a leg that stops at
+# 2,048 (G2B's cap), one whose top line runs slot 4,095, and one whose top
+# line tells the walk from 8,192 rather than 4,096 each fail
+sed -n '/^hip_depth_top() {/,/^}/p' "$RUNSH" > "$T/depthtop.sh"
+dline() { printf '  depth %d: the walk, plain and strict, and slot %d held to the software handle at %d; the plain walk told from one at %d\n' "$1" "$2" "$1" "$3"; }
+{ echo 'depth'; for d in 256 512 1024 2048 4096 8192; do dline $d $((d - 1)) $((d / 2)); done; echo '  depth: 0 failed'; } > "$T/depth-good.txt"
+head -n 5 "$T/depth-good.txt" > "$T/depth-short.txt"
+sed 's/ slot 8191 held / slot 4095 held /' "$T/depth-good.txt" > "$T/depth-slot.txt"
+sed 's/ told from one at 4096$/ told from one at 8192/' "$T/depth-good.txt" > "$T/depth-half.txt"
+dtop() { bash -c '. "$1"; hip_depth_top "$2"' _ "$T/depthtop.sh" "$T/depth-$1.txt"; }
+d0=$(dtop good); e0=$?
+d1=$(dtop short); e1=$?
+d2=$(dtop slot); e2=$?
+d3=$(dtop half); e3=$?
+CASES=$((CASES + 1))
+if [ "$e0" = 0 ] && [[ $d0 == "the depth leg's lines: 256 512 1024 2048 4096 8192, "* ]] \
+   && [ "$e1" = 1 ] && [[ $d1 == "the depth leg's lines read '256 512 1024 2048', "* ]] \
+   && [ "$e2" = 1 ] && [[ $d2 == "the depth leg's lines read '256 512 1024 2048 4096', "* ]] \
+   && [ "$e3" = 1 ] && [[ $d3 == "the depth leg's lines read '256 512 1024 2048 4096', "* ]]; then
+  echo "  ok    25. hip_depth_top: the six depths to 8,192 pass; a leg stopping at 2,048, a top line at slot 4,095 and one told from 8,192 each fail"
+  echo "          $d1"
+else
+  FAILS=$((FAILS + 1))
+  echo "  FAIL  25. hip_depth_top: good rc $e0 '$d0'; to 2,048 rc $e1 '$d1'; slot rc $e2 '$d2'; half rc $e3 '$d3'"
 fi
 
 if [ "$GPU" = 1 ]; then

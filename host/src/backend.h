@@ -64,16 +64,20 @@
  * as host memory, as the buffer seam below allows. */
 #  define CFT_HIP_BUFFERS_RESIDENT 1
 /* The deepest scratch cft_open_ex opens a GPU at (scratch_depth; 0 is
- * the software executor's 256, as before). It is the card's depth,
- * 2,048, the deepest any image has been built at. Past it the reason is
- * the cost: a GPU's scratch is device memory, `reach` slots of
+ * the software executor's 256, as before). It is 8,192, the deepest U50
+ * image built: revision 8's deep single, rev8d (revision 7's images are
+ * 2,048 deep, revision 8's single and quad, rev8a and rev8q, 4,096), so
+ * a program compiled for any U50 image opens on a GPU at that image's
+ * depth (round 3's G3F; 2,048 until then). Past it the reason is the
+ * cost: a GPU's scratch is device memory, `reach` slots of
  * sizeof(cft_bn) = 260 bytes a lane in the handle's pool
  * (backend_hip.cpp), the whole depth for a program that indexes - so a
  * depth of D costs D x 260 bytes a lane, and the pool's cap, not the
- * thread's frame, sets how many lanes a launch carries (504 at 2,048
- * under its 256 MiB, against 4,032 at 256). device.c refuses a deeper
- * one by name. */
-#  define CFT_HIP_SCRATCH_MAX 2048u
+ * thread's frame, sets how many lanes a launch carries: pool / (reach x
+ * 260), rounded down to 8 - 120 at 8,192 and 248 at 4,096 under its
+ * 256 MiB, against 504 at 2,048 and 4,032 at 256. device.c refuses a
+ * deeper one by name. */
+#  define CFT_HIP_SCRATCH_MAX 8192u
 #endif
 
 #ifdef __cplusplus
