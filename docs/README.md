@@ -33,7 +33,7 @@ answer is not in here — it is `make verify-quick`, and
 | document | lines | what it is for |
 |---|---|---|
 | [INTEGRATION.md](INTEGRATION.md) | 253 | Choosing a path: which surface to use for which job. The shortest route from "I have a workload" to "I know what to call." |
-| [VERIFICATION.md](VERIFICATION.md) | 754 | Every gate, what it proves, how long it really takes. Thirteen tiers, fifty-seven runner stages. |
+| [VERIFICATION.md](VERIFICATION.md) | 771 | Every gate, what it proves, how long it really takes. Thirteen tiers, fifty-seven runner stages. |
 | [COMPLIANCE.md](COMPLIANCE.md) | 172 | IEEE 754-2019 clause by clause: what is implemented, what is refused, and where each is proven. |
 
 ## The contract
@@ -57,7 +57,7 @@ product, not the implementation.
 |---|---|---|
 | [HOSTAPI.md](HOSTAPI.md) | 4,365 | The host API, function by function. The largest reference here and the one most often wanted. |
 | [TRANSCENDENTALS.md](TRANSCENDENTALS.md) | 2,467 | The thirty-nine correctly-rounded transcendentals, by ABI phase, with the evidence for each, and the thirteen of them that also run on the tile: M1's six, M2's sin, cos and tan, and M4's atan, asin, acos and atan2. |
-| [REMOTE.md](REMOTE.md) | 1,433 | The remote backend: a tile behind a socket, the frame protocol and the WebSocket path. |
+| [REMOTE.md](REMOTE.md) | 1,442 | The remote backend: a tile behind a socket, the frame protocol and the WebSocket path. |
 | [PROGRAMS.md](PROGRAMS.md) | 656 | Programs as files: the assembler, the program library, the runner. |
 | [EMBEDDED.md](EMBEDDED.md) | 709 | libcft on microcontrollers, and the profiles the embedded gate runs. |
 | [PLATFORMS.md](PLATFORMS.md) | 2,928 | Which FPGA to buy, borrow or rent next, measured against the tile this project builds; every figure carries a source and every price the date it was seen. |

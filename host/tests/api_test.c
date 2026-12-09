@@ -5832,7 +5832,7 @@ int main(void)
                 cft_close(hl);
             }
 #ifndef CFT_NO_REMOTE
-            /* backend_remote.c's URL sentence: 1,000 characters of host */
+            /* backend_remote.c's URL sentence: the first 200 characters of the URL are kept: "cft://" and 194 of host */
             {
                 static char longurl[1100];
                 strcpy(longurl, "cft://");
@@ -5841,7 +5841,7 @@ int main(void)
                 st = cft_open(longurl, 0, &hl);
                 CHECK(st == CFT_ERR_INVALID_ARGUMENT && hl == NULL &&
                       err_tail_is(cft_last_error(), "is not of the form cft://host:port") &&
-                      err_has_cut(cft_last_error(), 'h', 200),
+                      err_has_cut(cft_last_error(), 'h', 194),
                       "a 1,000-character cft:// URL: %s (%s)", cft_strerror(st),
                       cft_last_error());
             }
