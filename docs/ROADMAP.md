@@ -7177,6 +7177,27 @@ so it can run beside the card's work. A backend, if the study says
 yes, would be its own round, with the conformance corpus as its
 acceptance.
 
+**After round 3 (noted 2026-12-09, at G3G's and ERRFIX's merge):**
+- **The program chunk's rule, for round 4.** The rule halves a program's
+  next launch past 250 ms and doubles it under 62 ms
+  (`LAUNCH_SLOW_MS` and `LAUNCH_FAST_MS` in backend_hip.cpp), up to the
+  ceiling a 256 MiB pool gives. G3G measured cft-debris's case
+  (docs/HOSTAPI.md's table) with the launch held at kmax on a 1 GiB
+  pool: at depth 512 that is 2.90x on the RTX 5060 Ti and 0.48x on the
+  RX 7600, with each launch under 62 ms on both (58.5 ms and 28.8 ms).
+  So a launch's time does not tell the two apart, and a caller who
+  wants the 5060 Ti's gain holds `CFT_HIP_PROG_CHUNK=kmax` today. A rule
+  that measures lanes a second as it grows might tell them apart: the
+  lead's reading, not tried.
+- **The artifact's label in hip:N's sentences.** `D.label` carries the
+  caller's artifact whole into about twenty sentences in
+  backend_hip.cpp, listed as class U by host/tools/check_error_slots.py.
+  Cutting it once at open, as device.c does with `CFT_CUT`, would bound
+  them. ERRFIX could not edit backend_hip.cpp while G3G held it.
+- **When that check fails, the `generated` stage's log shows only its
+  last three lines** (verify/run.sh), so a failing site may be named
+  only in the check's own output (VERRFIX's note).
+
 ### Noted 2026-11-12: certificates for runs on the GPU backend (no dates)
 
 Logan's word reached the lead through the cft-debris session on
@@ -7313,6 +7334,13 @@ atmosphere model and the Sun and Moon.
 9. **Certificates for forcing that changes between segments, and for
    accuracy values through a square root,** such as a distance. These
    join "certificates for runs on the GPU backend", above.
+
+**Round DEBRIS-P's two asks (2026-12-08), built by GPU round 3's G3G
+(2026-12-09):** a program's launch held at the call's kmax
+(`CFT_HIP_PROG_CHUNK`, or a multiple of 8 lanes), and room for it, the
+program pool to 1 GiB for a held chunk. Unset, hip:N runs as before.
+Held at kmax, their degree-8 case at depth 512 runs 2.90x on the RTX
+5060 Ti and 0.48x on the RX 7600 (docs/HOSTAPI.md).
 
 **For the routine work's marking** (cft-debris's figures):
 - exp marked 0 lanes in 196,608 evaluations on propagator arguments, a
