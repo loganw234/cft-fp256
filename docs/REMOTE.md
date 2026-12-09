@@ -232,6 +232,15 @@ units may still be running. A kind-1 response whose `status` is not
 `CFT_ERR_BUS_FAULT` from a tile), the connection continues, and the
 payload is the message for `cft_last_error()`.
 
+**The message's size (since 2026-12-09).** The protocol bounds a message
+only by the frame cap; what each end keeps is a buffer, `CFTR_MSG_MAX`
+(host/src/remote.h): 1,024 characters with the terminator, in cft-serve's
+answer and in the client's `g_err`. It was 512 (384 for a connection's
+open reason), which cut four backend sentences once cft-serve had put the
+call's name and the status's words in front of them. It is not in the
+framing: a peer with another size sees the same bytes. A message longer
+than the receiver's buffer is cut at its end.
+
 **Request ids.** The client numbers requests from 1 and the server
 echoes the number; a response carrying any other id is refused by the
 client. With one request in flight at a time the id can only be wrong

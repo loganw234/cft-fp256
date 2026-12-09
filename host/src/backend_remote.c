@@ -672,8 +672,11 @@ cftr_sock cftr_sock_connect(const char *host, const char *port)
     hints.ai_socktype = SOCK_STREAM;
     rc = getaddrinfo(host, port, &hints, &res);
     if (rc != 0 || !res) {
-        snprintf(g_sock_err, sizeof g_sock_err, "resolving %s:%s: %s",
-                 host, port, gai_strerror(rc));
+        /* host is the caller's (cft://host:port, up to 199 characters): cut
+         * visibly at 120, so that the reason after it is never cut */
+        snprintf(g_sock_err, sizeof g_sock_err, "resolving %.120s%s:%s: %s",
+                 host, strlen(host) > 120 ? "..." : "", port,
+                 gai_strerror(rc));
         return CFTR_BAD_SOCK;
     }
     for (ai = res; ai; ai = ai->ai_next) {
@@ -1174,7 +1177,10 @@ int cftr_open(const char *url, int index, void **out,
     if (!cftr_is_url(url))
         return CFT_ERR_INVALID_ARGUMENT;
     if (parse_url(url, host, sizeof host, port, sizeof port)) {
-        set_err("\"%s\" is not of the form cft://host:port", url);
+        /* the caller's string, cut visibly at 200: a URL of any length
+         * used to push the end of this sentence out of g_err */
+        set_err("\"%.200s%s\" is not of the form cft://host:port", url,
+                strlen(url) > 200 ? "..." : "");
         return CFT_ERR_INVALID_ARGUMENT;
     }
     /* The URL names the device; there is no second one at this
@@ -1202,7 +1208,8 @@ int cftr_open(const char *url, int index, void **out,
     }
     R->s = cftr_sock_connect(host, port);
     if (R->s == CFTR_BAD_SOCK) {
-        set_err("connecting to %s: %s", url, g_sock_err);
+        set_err("connecting to %.200s%s: %s", url,
+                strlen(url) > 200 ? "..." : "", g_sock_err);
         rdev_free(R);
         return CFT_ERR_NO_DEVICE;
     }

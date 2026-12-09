@@ -612,6 +612,20 @@ and on its `VERDICT:` line, and `--require-all` fails it. Staleness is
 recognised from the generator's own message, and any other nonzero
 `--check` fails the stage rather than reading as a skip.
 
+A ninth, `host/tools/check_error_slots.py` (2026-12-09, parcel ERRFIX,
+after study ERRLEN), owns no file either and compiles nothing: it reads
+every sentence written into a fixed buffer - libcft's `cft_set_error` and
+`CFT_SAY` (319 characters), the remote client's `set_err` and
+`g_sock_err`, cft-serve's answers, and the GPU's and the card's sentences
+as they reach cft-serve's `fail_with` wrapper - and computes each one's
+worst case from its format and a declared bound for every `%s`. A site
+that does not fit must be on the script's named exception list, an
+argument with no declared bound fails by name, and a bound marked ASSUMED
+(nothing in the code enforces it) is counted on the output line. It
+plants four faults in memory on every run (a sentence lengthened, a `%s`
+left undeclared, an exception removed, `CFTR_MSG_MAX` lowered to 512) and
+requires each to fail. A few seconds, no compiler, no skip.
+
 `buildargs` is the third of that family and the only one that tests a
 build without building. `hw/rebuild-2022.sh` assembles the v++ link line
 in shell variables, and an inner loop once reused the name that held
