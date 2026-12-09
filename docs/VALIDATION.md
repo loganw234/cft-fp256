@@ -31449,4 +31449,24 @@ The plant depth-clamp itself, unmutated: red at the tip, 30 failed of 108 on bot
 
 **The RTX 5060 Ti's `hip` time.** VG3F's 1,243 s is past the `hip` row's 1,200 s, a figure verify/run.sh does not enforce. G3F's own run at dcca4353 took 1,120 s and G3E's merge 1,058 s; host/ is the same tree at dcca4353 and the tip, and verify/ differs by comments. The timed lines in the log account for 22 s of the ~120 s. NOT EXPLAINED; the merge's quiet run, below, is the second sample.
 
-**Before the push:** not yet (below, in the completion commit).
+**The RTX 5060 Ti's `hip` time, the second sample:** the merge's quiet run took 1,104 s (below), so VG3F's 1,243 s did not reproduce. The 1,200 s row figure stands.
+
+**The RX 7600's `hip` figure moves from 1,800 s to 1,900 s.** The merge's two quiet runs there took 1,695 s and 1,836 s. The second is 36 s past the old figure, which verify/run.sh does not enforce. By the row's own rule, the next 100 s above the slower of two quiet runs, the figure becomes 1,900 s.
+- G3F's depth leg to 8,192 adds about 67 s on the RX 7600 (81 s against the base's 14 s).
+- The second run's other 110 s or so over the first are in phases the log does not time: NOT EXPLAINED.
+- The machine's spread at an unchanged stage was already 1,558 to 1,932 s (G3D-1, G3E).
+- VERIFICATION's `hip` row now says so and gives VG3F's and the merge's times; the `hip-tier` row gives them too.
+
+**Before the push**, at d4cfc913. The commits on it change docs and the page data alone: main's night 38 merged in as f1ce044a (site/nightly.json), and this completion.
+- **`hip` and `hip-tier` on both GPUs** (host/ changed), each from a bundle clone of d4cfc913, with `verify/run.sh --require-all` inside the GPU's lock: VERDICT PASS, nothing skipped, 0 inner skips, on each.
+  - **RX 7600:**
+    - `--only hip,hip-tier`, 07:27 to 08:15, load 0.07 before it: `hip` 1,695 s, `hip-tier` 1,205 s;
+    - then `--only hip`, 08:15 to 08:46: `hip` 1,836 s.
+  - **RTX 5060 Ti** (07:40 to 08:14; WSL load 0.88 at the start and 1.08 at the end; nothing else on the GPU or the desktop's CPU): `hip` 1,104 s, `hip-tier` 952 s.
+  - **On each,** `hip` has 16 RED, 9 GREEN, 361 ok, 0 NOTE, 0 FAIL, 123 device lines and 26 CHUNK lines, and `hip-tier` has 57 RED, 18 GREEN, 45 ok, 0 NOTE, 0 FAIL: VG3F's counts. The certificate corpus's 18 cases were remade on each device, and seq_check's pow part compared 130 programs at each format.
+- **The box gate** (amd-arc-box, from a bundle clone of d4cfc913, 08:31 to 09:11, in the gap between night 1209's preflight and cft-debris's booking):
+  - `verify/run.sh --budget quick` at nice 10, 2,390 s: VERDICT PASS, 24 ok, 7 skipped by name, 0 inner skips;
+  - the seven skips are the same as at every box gate of this round: `buildargs` (a real Vitis at /data/Xilinx is sourced) and the six `lang-*` stages whose compilers the box lacks (rustc, julia, go, dotnet, Rscript, gfortran);
+  - then `--only hip,hip-tier,hip-nvcc,hip-source`: PASS, all four skipped by name (no hipcc; no nvcc; no HIP built from source).
+- **On this desktop,** at the push's tip: `verify/run.sh --only docs,generated` PASS, with the `generated` stage's one known Windows inner skip (the packager's backslash plant); the path scan over origin/main..the tip, 0 hits.
+- **The records:** the GPU round's replay-1209/rx/, replay-1209/rx2/ and replay-1209/gpu/ (the box's sums of each, all OK on this desktop), and box/gate-g3f/ (the box's sums of 30 files, all OK on this desktop).

@@ -7270,13 +7270,27 @@ atmosphere model and the Sun and Moon.
    expansion in the future". So round 2 keeps 512, and the larger bank
    stays here as a planned item: a change to every backend's executor
    contract, to be planned as its own work.
+   (2026-12-08: cft-debris's round DEBRIS-O asks again, with its whole
+   force model as one program: about 1,740 bank slots with the field in
+   the bank, its second route beside a deeper scratch. The 512 is the
+   instruction's 8 bits and an index bit (program.c), so a larger bank
+   is also an instruction-format change on the card.)
 2. **A scratch depth above 256 on `hip:N`.** Degree 8 needs 273 slots,
    refused as `scratch-capacity` at binary64 and binary128. Degree 7 is
    the largest field within `hip:N`'s limits in their generator's form.
-   The card's 2,048 is the GPU round 2's.
+   `cft_open_ex` opens hip:N at up to 8,192 slots since GPU round 3's
+   G3F (2,048 from round 2), the deepest U50 image built (revision 7
+   2,048, rev8a and rev8q 4,096, rev8d 8,192). No stage compares hip:N
+   with the golden model at 8,192: the `hip` stage's seq_check runs at
+   2,048, as 8,192 took 37 s more on the RX 7600 and 218 s more on the
+   RTX 5060 Ti; G3F ran it at 8,192 by hand. A defect the GPU and the
+   software reference share (seq_exec.h) shows only there.
 3. **cftc on very large systems.** Degree 20, its 1,754 coefficients as
    lane parameters on `sw:4096`, did not finish compiling in 290 s
-   (282.9 CPU-s). This is the compiler's.
+   (282.9 CPU-s). This is the compiler's. (2026-12-08, cft-debris's
+   round DEBRIS-O: degree 20 took 12,866.7 CPU-s to reach the scratch
+   check at sw:2048, binary64; degree 12 879.3 s; degrees 13 and 14
+   did not finish in 1,800 s.)
 4. **pow as a routine, or powr and pown.** cftc refuses pow as
    `transcendental`. The JB2008 atmosphere model makes about 225 pow
    calls an evaluation (READ by cft-debris), and NRLMSISE-00 needs pow
@@ -7286,7 +7300,7 @@ atmosphere model and the Sun and Moon.
    slots. Today they are compared by hand. This is the compiler's.
    (2026-11-17: since GPU round 2, hip:N publishes 0x7ff1f, and
    `cft_open_ex` opens it at up to 2,048 slots; the target would follow
-   the handle's depth.)
+   the handle's depth. 2026-12-09: up to 8,192 since round 3's G3F.)
 6. **Program rates at binary128, and below a million lanes.** Their
    ladder carries an ESTIMATE factor of up to 3 for their instruction mix
    and their batches of 28,000 to 68,000 objects. GPU-A's part 2 lists
