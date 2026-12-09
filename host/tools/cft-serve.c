@@ -93,7 +93,7 @@ typedef struct {
      * characters with the terminator, the size of an answer's message
      * (answer.msg), which carries it after the call's name and the
      * status's words. */
-    char          open_why[CFTR_MSG_MAX];
+    char          open_why[CFTR_MSG_MAX - CFTR_WRAP_MAX];
     const char   *artifact;         /* opened at HELLO, not at accept */
     int           open_tried;       /* asked the driver once already */
     cft_program **progs;

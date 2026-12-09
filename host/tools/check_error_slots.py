@@ -691,7 +691,8 @@ def derive(srcs):
             if len(a) >= 3 and a[2] != 'what':
                 what.append(str_bound('serve', a[2]))
     d['what'] = max(what)
-    d['wrap'] = d['what'] + 2 + d['strerror'] + 3        # "what: strerror - "
+    d['wrap_calc'] = d['what'] + 2 + d['strerror'] + 3   # "what: strerror - "
+    d['wrap'] = define(srcs['src/remote.h'], 'CFTR_WRAP_MAX')
     d['detail'] = d['msg'] - d['wrap']      # most a sentence may be behind it
     d['who'] = max(len(x) for x in re.findall(r'\b(cft_[a-z0-9_]+)\s*\(', srcs['include/cft.h']))
     return d
@@ -734,7 +735,8 @@ def sites(srcs, d):
     fmt_sites('remote', p, 'set_err', 0, d['msg'])
     fmt_sites('remote', p, 'snprintf', 2, d['sock'], first=r'g_sock_err$')
     p = 'tools/cft-serve.c'
-    fmt_sites('serve', p, 'snprintf', 2, d['msg'], first=r'(A->|A\.|C->)(why|msg|open_why)$')
+    fmt_sites('serve', p, 'snprintf', 2, d['msg'], first=r'(A->|A\.)(why|msg)$')
+    fmt_sites('serve', p, 'snprintf', 2, d['detail'], first=r'C->open_why$')
     # the backends' sentences, as they reach fail_with's wrapper
     fmt_sites('hip', 'src/backend_hip.cpp', 'fmt_str', 0, d['fmtstr'], d['wrap'])
     for line, a in calls(text['src/backend_hip.cpp'], 'set_err'):
@@ -818,9 +820,13 @@ def evaluate(srcs, exceptions=None):
     for path, rx in (('tools/cft-serve.c', r'char\s+(?:open_why|msg|why)\[([^\]]*)\]'),
                      ('src/backend_remote.c', r'static char g_err\[([^\]]*)\]')):
         for m in re.finditer(rx, CTX['text'][path]):
-            if m.group(1).strip() != 'CFTR_MSG_MAX':
-                problems.append('%s:%d: a message buffer sized %s, not CFTR_MSG_MAX' % (
-                    path, CTX['text'][path].count('\n', 0, m.start()) + 1, m.group(1)))
+            want = 'CFTR_MSG_MAX - CFTR_WRAP_MAX' if 'open_why' in m.group(0) else 'CFTR_MSG_MAX'
+            if m.group(1).strip() != want:
+                problems.append('%s:%d: a message buffer sized %s, not %s' % (
+                    path, CTX['text'][path].count('\n', 0, m.start()) + 1, m.group(1), want))
+    if d['wrap_calc'] > d['wrap']:
+        problems.append("remote.h: CFTR_WRAP_MAX %d is below fail_with's longest prefix, %d"
+                        % (d['wrap'], d['wrap_calc']))
     # the wrapper itself: libcft's slot plus fail_with's text fits an answer
     if d['errmsg'] + d['wrap'] > d['msg']:
         problems.append('cft-serve.c: fail_with puts %d characters before libcft\'s %d, past %d'

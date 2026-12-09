@@ -60,6 +60,12 @@ extern "C" {
  * host/tools/check_error_slots.py holds every sentence to it. */
 #define CFTR_MSG_MAX        1024
 
+/* The room cft-serve keeps in front of a backend's sentence for "what: status
+ * words - " (its longest, with the longest status text, is 85 characters;
+ * check_error_slots.py holds that to this): a connection's kept open reason
+ * is CFTR_MSG_MAX - CFTR_WRAP_MAX, so the answer built from it never cuts it. */
+#define CFTR_WRAP_MAX       96
+
 /* The client splits RUN, PROG_RUN, PROG_RUN_BANK and PROG_RUN_EX so
  * that no frame carries more than this much operand and result data.
  * 16 MiB. */
