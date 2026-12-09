@@ -2536,10 +2536,11 @@ PY
   # the default depth, and opened at 2,048 slots (--device-depth, G2B's
   # cft_open_ex), where the indexed corpus and the deep programs run at
   # revision 7's depth. It stays at 2,048 though hip:N opens at 8,192 since
-  # round 3's G3F: at 8,192 the run took 37 s more on the RX 7600 and 194 s
-  # more on the RTX 5060 Ti (under load), past the 120 s a GPU that parcel
-  # allowed it; the 8,192 run is recorded by hand in its VALIDATION entry,
-  # and hip-test's depth leg and device-test run at 8,192 here. hip:N
+  # round 3's G3F: at 8,192 the run took 37 s more on the RX 7600 and 218 s
+  # more on the RTX 5060 Ti (generic, after a warm-up, the desktop quiet:
+  # 236.7 s at 2,048 against 454.9 s at 8,192), past the 120 s a GPU that
+  # parcel allowed it; the 8,192 runs are recorded by hand in its VALIDATION
+  # entry, and hip-test's depth leg and device-test run at 8,192 here. hip:N
   # publishes the software handle's features since round 2, so a program
   # NOT COMPARED for a bit it does not publish is a failure now, its line
   # printed as before; the positive lines must say so. The indexed

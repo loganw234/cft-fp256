@@ -2358,17 +2358,19 @@ of 260 bytes in the handle's pool (at most min(free / 8, 256 MiB)),
 slot + 1 otherwise, so a launch carries at most pool / (reach x 260)
 lanes, rounded down to 8: 4,032 at 256, 504 at 2,048, 248 at 4,096 and
 120 at 8,192 when it indexes, and 440 with 2,313 static slots.
-Measured on a fresh handle (a plant build's probe), a launch carries 2,048
-lanes at 256 and with 273 static slots at 512 - the first chunk, which
-doubles only while twice it fits - 1,008 at 1,024 and 504 at 2,048; a
-64-iteration STX/LDX program then runs, at fp64, 755,644 lanes a second at
-256 and 91,088 at 2,048 on the RX 7600 (65,536 lanes a call), and
-86,249 and 2,822 on the RTX 5060 Ti (8,192) - there the cause of the
-steeper fall, read from the times and not yet isolated by a measurement,
-is believed to be the clear of a lane's whole reach (seq_exec.h's
-memset). That cliff - 504 lanes a
-launch at 2,048 - is a known limit for round 4's tuning; `POOL_MAX` is
-unchanged.
+Measured on a fresh handle (a plant build's probe; round 3's G3F), a launch
+carries 2,048 lanes at 256 and with 273 static slots at 512 - the first
+chunk, which doubles only while twice it fits - and kmax from 1,024 on:
+1,008, 504 at 2,048, 248 at 4,096, 120 at 8,192 and 440 with 2,313 static
+slots, each as computed. A 64-iteration STX/LDX program then runs, at fp64,
+736,739 lanes a second at 256, 91,922 at 2,048 and 14,037 at 8,192 on the
+RX 7600 (65,536 lanes a call), and 87,207, 2,789 and 516 on the RTX 5060
+Ti (8,192). Most of a deep call is a cost each lane pays once, not the loop:
+at REPEAT 1 the call at 8,192 takes 88 per cent of REPEAT 64's time on the
+RX 7600 and 99.8 per cent on the 5060 Ti (97 at 256) - believed to be the clear of a lane's
+whole reach (seq_exec.h's memset) and the launches it forces, not separated
+by a measurement. That cliff is a known limit for round 4's tuning;
+`POOL_MAX` is unchanged.
 
 **Buffers, and the authority rule.** `buffers_resident` is 1 (the
 round's second part, G1B2). A `cft_alloc`'d buffer gets ONE device
