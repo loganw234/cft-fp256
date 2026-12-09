@@ -2354,20 +2354,25 @@ deeper is refused (above). The depth is the handle's `max_scratch`, which
 the loader holds each program to and a non-strict STX or LDX reduces by -
 a software handle opened at the same depth is the reference. It costs
 device memory, not the thread's frame: a lane's scratch is `reach` slots
-of 260 bytes in the handle's pool (at most min(free / 8, 1 GiB) since
-round 3's G3G, 256 MiB before it), `reach` the whole depth for a program
+of 260 bytes in the handle's pool, `reach` the whole depth for a program
 that indexes and its highest static slot + 1 otherwise, so a launch
 carries at most pool / (reach x 260) lanes, rounded down to 8 (and at
 most what the 64 MiB stage holds of a lane's staged bytes, the bound for
-a shallow program). On the RTX 5060 Ti, whose eighth of free memory is
-past 1 GiB, that is 16,128 at 256, 8,064 at 512, 2,016 at 2,048, 1,008 at
-4,096 and 504 at 8,192 when it indexes, and 1,784 with 2,313 static
-slots; on the RX 7600 an eighth of its free memory at open sets the pool,
-[[G3G-M: RX pool bytes and kmax at 512 and 8192, MEASURED]], so its kmax moves with
-what else holds the device's memory. At G3F's 256 MiB they were 4,032 at
-256, 504 at 2,048, 248 at 4,096, 120 at 8,192 and 440 with 2,313 static
-slots. Measured on a fresh handle at the 256 MiB pool (a plant build's
-probe; round 3's G3F), a launch
+a shallow program). The pool is at most min(free / 8, 256 MiB) for the
+adaptive rule, as before round 3's G3G, so a caller who holds nothing
+launches and allocates exactly what it did: 4,032 lanes at 256, 2,016 at
+512, 504 at 2,048, 248 at 4,096 and 120 at 8,192 when it indexes, and 440
+with 2,313 static slots. Since G3G a HELD chunk (`CFT_HIP_PROG_CHUNK`,
+below) has min(free / 8, 1 GiB): on the RTX 5060 Ti, whose eighth of free
+memory is past 1 GiB, 16,128 at 256, 8,064 at 512, 2,016 at 2,048, 1,008
+at 4,096 and 504 at 8,192 when it indexes, and 1,784 with 2,313 static
+slots; on the RX 7600 an eighth of its free memory at open sets it
+(1,025,274,368 bytes beside 8,202,194,944 free: 7,696 at 512 and 480 at
+8,192, MEASURED by the leg's probe), so its kmax moves with what else
+holds the device's memory. The room is the holder's alone because a
+launch's lanes set its rate, and more lanes are not always faster: the
+table below. Measured on a fresh handle at the 256 MiB pool (a plant
+build's probe; round 3's G3F), a launch
 carries 2,048 lanes at 256 and with 273 static slots at 512 - the first
 chunk, which doubles only while twice it fits - and kmax from 1,024 on:
 1,008, 504 at 2,048, 248 at 4,096, 120 at 8,192 and 440 with 2,313 static
@@ -2379,15 +2384,19 @@ at REPEAT 1 the call at 8,192 takes 88 per cent of REPEAT 64's time on the
 RX 7600 and 99.8 per cent on the 5060 Ti (97 at 256) - believed to be the clear of a lane's
 whole reach (seq_exec.h's memset) and the launches it forces, not separated
 by a measurement. That cliff is a known limit for round 4's tuning.
-[[G3G-M: the table - cft-debris's case at 512 and 8,192 on both GPUs, three variants]]
+[[G3G-M: the table - cft-debris's case at 512 and 8,192 on both GPUs: base, unset, held kmax, held 2016]]
+**For a deep program, hold `kmax`** where the table shows it faster: at
+8,192 on the RX 7600 it is 1.59x the adaptive rule's rate (G3G, MEASURED);
+at 512 a launch of more than 2,016 lanes was slower there, and the rule's
+own ceiling is what an unset caller gets.
 
 **A held program chunk (round 3, G3G, 2026-12-09).** `CFT_HIP_PROG_CHUNK`,
 read at open in every build, holds a program's chunk for the handle - for
 cft-debris's round P, whose deep programs' launches pass 250 ms at every
 chunk size, so that the adaptive rule halves them toward 8 lanes. `kmax`:
 every launch of a program carries that program's kmax (above: what the
-stage and the pool hold for that call), so a call of at most kmax lanes
-is one launch. A decimal multiple of 8 from 8 to 1,073,741,824: every
+stage and the 1 GiB pool hold for that call), so a call of at most kmax
+lanes is one launch. A decimal multiple of 8 from 8 to 1,073,741,824: every
 launch carries that many lanes, the last the rest; a number above a
 call's kmax refuses that CALL, `CFT_ERR_INVALID_ARGUMENT` before any
 launch of it and nothing written, its sentence naming the variable and

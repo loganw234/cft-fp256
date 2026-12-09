@@ -149,9 +149,10 @@
  *
  * Each handle owns one pinned host block and one device block of the
  * same size, its STAGE (min(free / 8, 64 MiB) at open), a scratch pool
- * for programs (up to min(free / 8, 1 GiB) since round 3's G3G, 256 MiB
- * before it; made at the first program that needs one, grown as a launch
- * needs more) and a stream. A call copies its operands into the
+ * for programs (up to min(free / 8, 256 MiB) for the adaptive rule, and
+ * since round 3's G3G up to min(free / 8, 1 GiB) for a held chunk; made at
+ * the first program that needs one, grown as a launch needs more) and a
+ * stream. A call copies its operands into the
  * stage, uploads them with one copy, launches, and copies the results
  * back with one more; a run longer than the stage holds is cut into
  * chunks. An element and a lane depend on their own index alone, so a
@@ -161,15 +162,19 @@
  * launch runs for seconds on a GPU whose driver resets one that does.
  * A launch carries at most kmax lanes: what the stage holds of a lane's
  * staged bytes beside the head, and what the pool holds of its scratch
- * (reach x 260 bytes), the smaller, down to a multiple of 8. With a pool
- * of 1 GiB the pool sets kmax for a program whose lane stages fewer than
- * a sixteenth of its scratch bytes (64 MiB against 1 GiB; on a GPU with
- * less than 8 GiB free, free / 8 against 64 MiB), the stage for any
- * other and for a program with no scratch.
+ * (reach x 260 bytes), the smaller, down to a multiple of 8. The adaptive
+ * rule's kmax takes the pool at min(free / 8, 256 MiB), as before round
+ * 3's G3G; a held chunk's at min(free / 8, 1 GiB). The rule keeps the
+ * smaller pool because a launch's lanes set its rate: on the RX 7600 at
+ * depth 512 a launch of 4,096 lanes (12 ms, under the 62 that doubles it)
+ * ran 0.60x the lanes a second of one of 2,016 (G3G, MEASURED), so the
+ * room that lets the rule double further is a holder's to choose, and an
+ * unset caller's launches and pool are what they were.
  *
  * Round 3's G3G: CFT_HIP_PROG_CHUNK, read at open in EVERY build, HOLDS a
  * program's chunk for the handle: "kmax", every launch of a call carries
- * that call's kmax; a decimal multiple of 8 from 8 to 2^30, every launch
+ * that call's kmax (the 1 GiB pool's); a decimal multiple of 8 from 8 to
+ * 2^30, every launch
  * carries that many lanes (the last fewer), and a number above a call's
  * kmax refuses that call by name before any launch of it, rather than
  * clamping it ("kmax" is the clamp); unset or empty, the
@@ -935,8 +940,10 @@ namespace {
 /* ==== the handle ======================================================== */
 
 constexpr size_t STAGE_MAX = (size_t)64 << 20;    /* bytes, each side */
-constexpr size_t POOL_MAX = (size_t)1 << 30;      /* a program's scratch (round 3's
-                                                   * G3G: 256 MiB before it) */
+constexpr size_t POOL_MAX = (size_t)1 << 30;      /* a program's scratch under a held
+                                                   * chunk (round 3's G3G) */
+constexpr size_t POOL_RULE_MAX = (size_t)256 << 20; /* ... under the adaptive rule (the
+                                                   * one POOL_MAX before G3G) */
 constexpr unsigned BLOCK = 256;                   /* threads a block */
 constexpr double LAUNCH_SLOW_MS = 250.0;          /* halve the next chunk */
 constexpr double LAUNCH_FAST_MS = 62.0;           /* double it */
@@ -984,6 +991,7 @@ struct Dev {
     size_t stage = 0;
     cft_bn *pool = nullptr;       /* device, `pool_bytes` */
     size_t pool_bytes = 0, pool_cap = 0;
+    size_t pool_rule = 0;     /* round 3's G3G: min(free / 8, POOL_RULE_MAX), the rule's */
     uint8_t *src = nullptr;       /* device, `src_bytes`: a program's staged
                                    * indexed sources, whole (prog_impl) */
     size_t src_bytes = 0;
@@ -2034,6 +2042,9 @@ struct ProgProbe {
      * longest and the shortest launch in microseconds, each timed as the
      * rule times it - the launch, its copy back and the stream's finish */
     uint64_t hold, prog_chunk_in, prog_chunk_out, max_us, min_us;
+    /* and the twenty-second: the adaptive rule's ceiling, kmax_rule (the
+     * call's kmax with the pool at min(free / 8, 256 MiB), the base's) */
+    uint64_t kmax_rule;
 };
 ProgProbe g_probe;
 
@@ -2331,6 +2342,18 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
     if (by_pool)
         kmax = D.pool_cap / lane_pool;
     kmax &= ~(size_t)7;
+    /* round 3's G3G: the adaptive rule's ceiling, the base's kmax - the pool
+     * at min(free / 8, 256 MiB) - so that a caller who holds nothing
+     * launches what the base launched and grows the pool no further (the
+     * head says why); POOL_MAX's 1 GiB is a held chunk's room alone. At
+     * least 8 lanes: with free / 8 under 256 MiB pool_rule is pool_cap,
+     * whose 8 the refusal above holds; with more, 256 MiB holds 126 lanes
+     * at the deepest reach (the static_assert below) */
+    static_assert(POOL_RULE_MAX / ((size_t)CFT_HIP_SCRATCH_MAX * sizeof(cft_bn)) >= 8,
+                  "the rule's pool holds eight lanes at the deepest reach");
+    size_t kmax_rule = kmax;
+    if (lane_pool && D.pool_rule / lane_pool < kmax_rule)
+        kmax_rule = (D.pool_rule / lane_pool) & ~(size_t)7;
     size_t chunk = D.prog_chunk;
 #ifdef CFT_HIP_PLANTS
     if (D.chunk)
@@ -2353,8 +2376,8 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
         }
         chunk = D.prog_hold;
     }
-    if (chunk > kmax)
-        chunk = kmax;
+    if (chunk > (D.prog_hold ? kmax : kmax_rule))
+        chunk = D.prog_hold ? kmax : kmax_rule;
 
     /* The indexed sources, whole, once a call (this section's head says
      * why): a resident one where bind_call left it, a staged one into
@@ -2692,7 +2715,7 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
         if (adapt) {
             if (ms > LAUNCH_SLOW_MS && chunk > 8)
                 chunk = (chunk / 2) & ~(size_t)7;
-            else if (ms < LAUNCH_FAST_MS && k == chunk && chunk * 2 <= kmax)
+            else if (ms < LAUNCH_FAST_MS && k == chunk && chunk * 2 <= kmax_rule)
                 chunk *= 2;
             if (chunk < 8)
                 chunk = 8;
@@ -2707,7 +2730,7 @@ int prog_impl(Dev &D, int fmt, const cft_seq_run_io *io, uint32_t max_deposits,
     g_probe = ProgProbe{n, esz, reach, lane_pool, D.pool_cap, D.stage, head, lane_in,
                         lane_out, kmax, chunk0, pr_launches, pr_max, pr_min, src_up,
                         D.free_at_open, (uint64_t)D.prog_hold, pr_chunk_in,
-                        (uint64_t)D.prog_chunk, pr_max_us, pr_min_us};
+                        (uint64_t)D.prog_chunk, pr_max_us, pr_min_us, kmax_rule};
 #endif
     return CFT_OK;
 }
@@ -3122,6 +3145,8 @@ int open_impl(const char *artifact, int index, void **out, uint32_t *format_mask
         }
         D->stage = D->free_at_open / 8 < STAGE_MAX ? D->free_at_open / 8 : STAGE_MAX;
         D->pool_cap = D->free_at_open / 8 < POOL_MAX ? D->free_at_open / 8 : POOL_MAX;
+        D->pool_rule = D->free_at_open / 8 < POOL_RULE_MAX ? D->free_at_open / 8
+                                                           : POOL_RULE_MAX;
         if (D->stage < ((size_t)1 << 20)) {
             set_err(fmt_str("cft_open: %s has %zu of %zu bytes free, and the GPU "
                             "backend stages through an eighth of it, at least 1 MiB",
@@ -3807,7 +3832,8 @@ extern "C" int cfth_program_run(void *hw, int fmt, const void *image, size_t ima
  * reordering the sixteen: the handle's held chunk (CFT_HIP_PROG_CHUNK: 0
  * unset, ~0 for "kmax", or the lanes), its adaptive chunk at the call's
  * start and at its end, and the longest and the shortest launch in
- * microseconds, as the rule times one. Returns how many it wrote. Not in
+ * microseconds, as the rule times one; then the adaptive rule's ceiling
+ * (its kmax, the pool at min(free / 8, 256 MiB)). Returns how many it wrote. Not in
  * backend.h: nothing in libcft calls it, and a default build defines no
  * such symbol. */
 extern "C" int cfth_plant_prog_probe(uint64_t *out, int nout)
@@ -3819,7 +3845,7 @@ extern "C" int cfth_plant_prog_probe(uint64_t *out, int nout)
                           g_probe.src_bytes, g_probe.free_at_open,
                           /* round 3's G3G: the seventeenth on */
                           g_probe.hold, g_probe.prog_chunk_in, g_probe.prog_chunk_out,
-                          g_probe.max_us, g_probe.min_us};
+                          g_probe.max_us, g_probe.min_us, g_probe.kmax_rule};
     const int m = (int)(sizeof v / sizeof v[0]);
     int i;
     for (i = 0; i < m && i < nout && out; i++)

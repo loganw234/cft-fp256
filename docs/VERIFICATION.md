@@ -384,7 +384,10 @@ authority:
     handle's past three chunk crossings, the plants' probe reading each
     held run's launches and the handle's adaptive chunk left as it was,
     kmax and the pool against their formula at 512 and 8,192 (the pool
-    min(free / 8, 1 GiB)), a hold above a call's kmax refused at the call
+    min(free / 8, 1 GiB) for a hold), the adaptive rule's ceiling the
+    base's kmax (the pool at min(free / 8, 256 MiB)) on every run the probe
+    reads and an unset run's launches within it, a hold above a call's
+    kmax refused at the call
     by name within 319 characters (and at kmax itself run), nine
     malformed values refused at open, and the variable beside
     `CFT_HIP_CHUNK` refused - its opens held counted against their

@@ -226,7 +226,10 @@
  *             refused at open; (vi) in a plant build, the variable beside
  *             CFT_HIP_CHUNK refused at open; (vii) in a plant build, the
  *             pool min(free / 8, 1 GiB), the stage min(free / 8, 64 MiB)
- *             and kmax their formula's, at 512 and 8,192. Its last lines
+ *             and kmax their formula's, at 512 and 8,192; (viii) in a plant
+ *             build, on every run probed, the adaptive rule's ceiling the
+ *             base's kmax (the pool at min(free / 8, 256 MiB)), and an
+ *             unset run's launches within it. Its last lines
  *             count the opens held under CFT_HIP_INFO=1, each of which
  *             printed `cft hip: CFT_HIP_PROG_CHUNK=`, and its checks.
  *
@@ -5051,14 +5054,31 @@ static unsigned long pc_refused(cft_device *h, int f, int deep, const char *hold
     return km;
 }
 
-/* the plant build's probe of the last program run, its 21 values (the
- * sixteen, then round 3's G3G's five); 0 without the probe */
+/* the adaptive rule's ceiling the base's rule gives a probed run: its kmax
+ * with the pool at min(free / 8, 256 MiB) - the call's kmax (1 GiB's) where
+ * the program has no scratch or the stage sets it, else the 256 MiB
+ * pool's lanes, down to 8 (round down is monotone, so the smaller of the
+ * two rounded) */
+static uint64_t pc_rule(const uint64_t *v)
+{
+    const uint64_t f8 = v[15] / 8, rp = f8 < (256ull << 20) ? f8 : 256ull << 20;
+    const uint64_t r = v[3] ? (rp / v[3]) & ~(uint64_t)7 : v[9];
+    return r < v[9] ? r : v[9];
+}
+
+/* the plant build's probe of the last program run, its 22 values (the
+ * sixteen, then round 3's G3G's six); 0 without the probe. (viii) on every
+ * run probed: the adaptive rule's ceiling the base's (pc_rule) */
 static int pc_probe(int (*probe)(uint64_t *, int), uint64_t *v, const char *what)
 {
-    const int got = probe ? probe(v, 21) : 0;
+    const int got = probe ? probe(v, 22) : 0;
     if (probe)
-        CHECK(got == 21, "%s: the probe gave %d values, 21 wanted", what, got);
-    return probe && got == 21;
+        CHECK(got == 22, "%s: the probe gave %d values, 22 wanted", what, got);
+    if (probe && got == 22)
+        CHECK(v[21] == pc_rule(v), "(viii) %s: the adaptive rule's ceiling %llu, the base's "
+              "rule %llu (free %llu, %llu bytes a lane's scratch, kmax %llu)", what,
+              PC_U(v[21]), PC_U(pc_rule(v)), PC_U(v[15]), PC_U(v[3]), PC_U(v[9]));
+    return probe && got == 22;
 }
 
 /* (ii) and (iii): a held run as the probe reads it - the hold (~0 for
@@ -5099,8 +5119,9 @@ static void pc_pool_check(const uint64_t *v, uint32_t depth, const char *what)
           PC_U(v[5]), PC_U(pool), PC_U(stage), PC_U(v[2]), PC_U(v[3]), PC_U(v[9]),
           PC_U(want));
     printf("    (vii) %s: free at open %llu, the pool %llu = min(free / 8, 1 GiB), the stage "
-           "%llu, %llu bytes a lane's scratch, kmax %llu = the pool's lanes\n", what,
-           PC_U(v[15]), PC_U(v[4]), PC_U(v[5]), PC_U(v[3]), PC_U(v[9]));
+           "%llu, %llu bytes a lane's scratch, kmax %llu = the pool's lanes; the adaptive "
+           "rule's ceiling %llu\n", what, PC_U(v[15]), PC_U(v[4]), PC_U(v[5]), PC_U(v[3]),
+           PC_U(v[9]), PC_U(v[21]));
 }
 
 static void leg_prog_chunk(const char *artifact, cft_device *sw, int only_fmt)
@@ -5114,7 +5135,7 @@ static void leg_prog_chunk(const char *artifact, cft_device *sw, int only_fmt)
     const int before = failures, c0 = checks, ord = atoi(artifact + 4);
     const double t0 = fx_now();
     cft_device *h = NULL, *hb = NULL;
-    uint64_t v[21];
+    uint64_t v[22];
     cft_status st;
     int f, t, k, d, plant_build, ok;
 
@@ -5220,12 +5241,13 @@ static void leg_prog_chunk(const char *artifact, cft_device *sw, int only_fmt)
                          cft_format_name((cft_format)f), d ? "deep" : "shallow");
                 (d ? kd : ks)[f] = pc_refused(hb, f, d, "1073741824", ord, what);
             }
-        /* (i) to (iii) and (vii) at 512: 8 and 24 on the shallow program,
-         * three crossings and five lanes; kmax on the shallow program (one
-         * launch at the stage's kmax) and the deep one past three crossings
-         * at the pool's; unset (empty in the second tier) on both, the deep
-         * one past three crossings of 4,096 lanes, the most the adaptive
-         * rule reaches there (twice it passes kmax) */
+        /* (i) to (iii), (vii) and (viii) at 512: 8 and 24 on the shallow
+         * program, three crossings and five lanes; kmax on the shallow
+         * program (one launch at the stage's kmax) and the deep one past
+         * three crossings at the 1 GiB pool's; unset (empty in the second
+         * tier) on both, the deep one at 3 x 4,096 + 5 lanes, past five
+         * crossings of the adaptive rule's ceiling there (the base's kmax,
+         * 2,016 lanes where free / 8 passes 256 MiB) */
         for (k = 0; hb && k < 4; k++) {
             const char *hold = k == 0 ? "8" : k == 1 ? "24" : k == 2 ? "kmax" : t ? "" : NULL;
             const uint64_t hv = k == 0 ? 8 : k == 1 ? 24 : k == 2 ? ~(uint64_t)0 : 0;
@@ -5249,10 +5271,12 @@ static void leg_prog_chunk(const char *artifact, cft_device *sw, int only_fmt)
                         CHECK(v[9] == ks[f], "(iii) %s: the probe's kmax %llu, the refusal's "
                               "%lu - the stage sets both", what, PC_U(v[9]), ks[f]);
                     if (k == 3)
-                        CHECK(v[16] == 0 && v[10] == (v[17] < v[9] ? v[17] : v[9]),
-                              "%s: hold %llu, chunk0 %llu, the adaptive chunk %llu - wanted "
-                              "none, and the adaptive chunk", what, PC_U(v[16]), PC_U(v[10]),
-                              PC_U(v[17]));
+                        CHECK(v[16] == 0 && v[10] == (v[17] < pc_rule(v) ? v[17] : pc_rule(v)) &&
+                                  v[12] <= pc_rule(v),
+                              "(viii) %s: hold %llu, chunk0 %llu, the adaptive chunk %llu, the "
+                              "largest launch %llu - wanted none, the adaptive chunk within the "
+                              "base's ceiling %llu", what, PC_U(v[16]), PC_U(v[10]), PC_U(v[17]),
+                              PC_U(v[12]), PC_U(pc_rule(v)));
                 }
                 if (k < 2)
                     continue;
@@ -5272,14 +5296,18 @@ static void leg_prog_chunk(const char *artifact, cft_device *sw, int only_fmt)
                           "the refusal's %lu (opened first, with no less memory free) - n must "
                           "pass three crossings", what, PC_U(v[9]), kd[f]);
                 } else {
-                    CHECK(v[16] == 0 && v[10] == (v[17] < v[9] ? v[17] : v[9]) && v[11] >= 4,
-                          "%s: hold %llu, chunk0 %llu (the adaptive chunk %llu, kmax %llu), "
-                          "%llu launches - wanted none, the adaptive chunk, four launches or "
-                          "more", what, PC_U(v[16]), PC_U(v[10]), PC_U(v[17]), PC_U(v[9]),
-                          PC_U(v[11]));
-                    printf("    %s: chunk0 %llu, %llu launches of %llu to %llu lanes, the "
-                           "adaptive chunk %llu at the end\n", what, PC_U(v[10]), PC_U(v[11]),
-                           PC_U(v[12]), PC_U(v[13]), PC_U(v[18]));
+                    CHECK(v[16] == 0 && v[10] == (v[17] < pc_rule(v) ? v[17] : pc_rule(v)) &&
+                              v[12] <= pc_rule(v) && pc_rule(v) < v[9] && v[11] >= 4,
+                          "(viii) %s: hold %llu, chunk0 %llu (the adaptive chunk %llu), the "
+                          "largest launch %llu, %llu launches; the base's ceiling %llu, kmax "
+                          "%llu - wanted none, every launch within the base's ceiling, which "
+                          "is under kmax, four launches or more", what, PC_U(v[16]),
+                          PC_U(v[10]), PC_U(v[17]), PC_U(v[12]), PC_U(v[11]), PC_U(pc_rule(v)),
+                          PC_U(v[9]));
+                    printf("    (viii) %s: chunk0 %llu, %llu launches of %llu to %llu lanes, the "
+                           "adaptive chunk %llu at the end; the rule's ceiling %llu (the base's), "
+                           "kmax %llu\n", what, PC_U(v[10]), PC_U(v[11]), PC_U(v[12]),
+                           PC_U(v[13]), PC_U(v[18]), PC_U(v[21]), PC_U(v[9]));
                 }
             }
             cft_close(h);
