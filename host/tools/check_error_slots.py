@@ -61,7 +61,6 @@ def INT(path, rx, delta=0):          # a size read from the code
     return ('int', path, rx, delta)
 
 
-ASSUMED = 'ASSUMED: nothing in the code bounds it; '
 OPN = ('max', A('src/device.c', r'(?s)cft_op_name\(cft_op op\)\s*\{.*?names\[\]\s*=\s*'), 8)
 RFM = ('fn', lambda: max(4 * spec_value(A('src/softfloat.c', r'cft_sf_formats\[[^\]]*\]\s*=\s*'), None) + 3, 16))
 FMN = ('max', A('src/softfloat.c', r'cft_sf_formats\[[^\]]*\]\s*=\s*'), 7)
@@ -69,6 +68,18 @@ PROG = 'src/program.c'
 REM = 'src/backend_remote.c'
 XRT = 'src/backend_xrt.cpp'
 HIP = 'src/backend_hip.cpp'
+
+def FMTSITE(path, prefix):           # the worst case of one fmt_str sentence
+    return ('fn', lambda: fmtsite_value(path, prefix))
+
+
+def fmtsite_value(path, prefix):
+    for line, a in calls(CTX['text'][path], 'fmt_str'):
+        f = lits(a[0])
+        if f is not None and unesc(f).startswith(prefix):
+            return fmt_worst('hip', f, a[1:], None)
+    raise Undeclared('no fmt_str sentence starting ' + prefix)
+
 
 # STR[(group, argument as written)] = (bound, why it holds): a bound is a
 # number, the name of a number derived from the code, or a recipe that reads
@@ -100,15 +111,20 @@ STR = {
     ('remote', 'host'): (INT(REM, r'char host\[(\d+)\]', -1), 'host[], filled by parse_url with its size'),
     ('remote', 'port'): (INT(REM, r'char host\[\d+\], port\[(\d+)\]', -1), 'port[], filled by parse_url with its size'),
     ('remote', 'what'): (CALLS(('w_fail', 0), ('p_fail', 0)), 'every literal it is called with'),
+    ('hip', 'D->prop.name'): (255, "hipDeviceProp_t::name is a char[256] in HIP's header"),
+    ('hip', 'arch_of(D->prop)'): (255, "gcnArchName is a char[256] in HIP's header; the other branch is \"sm_%d%d\""),
+    ('hip', 'D.poison_why'): (FMTSITE(HIP, '%s failed: %s ('), 'the sentence fail_device builds and keeps'),
+    ('hip', 'why'): (FMTSITE(HIP, '%s failed: %s ('), 'the sentence fail_device builds'),
+    ('xrt', 'how'): (CALLS(('lose_outputs', 1)), 'every literal it is called with'),
+    ('xrt', 'why'): (('max', INT(XRT, r'char why\[(\d+)\]', -1), AS(XRT, 'why')),
+                     "tile_select's why[320], or every sentence read_image assigns"),
+    ('hip', 'fk[q]'): (A(HIP, r'fk\[4\]\s*=\s*'), 'the table'),
     ('remote', 'g_sock_err'): ('sock', 'the slot itself, whole'),
     ('remote', 'msg'): (INT(REM, r'char why\[(\d+)\]', -1), 'poison() gets literals or a why[] buffer, none larger than the first one'),
     ('remote', '(const char *)p'): ('msg', "the server's message, whole: cft-serve keeps CFTR_MSG_MAX - 1 of it; "
                                     "another server's longer payload is cut here (the protocol bounds it only at CFTR_MAX_PAYLOAD)"),
-    ('remote', 'gai_strerror(rc)'): (80, ASSUMED + "the C library's text for a getaddrinfo error"),
-    ('remote', 'strerror(errno)'): (80, ASSUMED + "the C library's text for an errno"),
     ('remote', '#name'): (('fn', lambda: max(len(a[0]) for t in [CTX['text'][REM]] for _, a in calls(t, 'W_SYM'))),
                           "the argument of a W_SYM(...) use: a ws2_32 function's name"),
-    ('remote', 'addr'): (64, ASSUMED + 'a numeric address, at most an IPv6 text'),
     # cft-serve
     ('serve', 'opname'): (AS('tools/cft-serve.c', 'opname'), 'its one assignment'),
     ('serve', 'what'): ('what', 'every literal the answer functions are called with (derived)'),
@@ -116,50 +132,54 @@ STR = {
     ('serve', 'cft_last_error()'): ('detail', 'as detail'),
     ('serve', 'cft_strerror(st)'): ('strerror', 'the longest cft_strerror text (derived)'),
     # the GPU backend (std::string, never cut in its own process)
-    ('hip', 'D->prop.name'): (64, ASSUMED + "the GPU's name"),
-    ('hip', 'CFT_HIP_ARCH'): (40, ASSUMED + 'the build\'s architecture tokens'),
-    ('hip', 'arch_of(D->prop)'): (40, ASSUMED + 'a gfx or sm name'),
     ('hip', 'platform_name()'): (6, '"amd" or "nvidia"'),
-    ('hip', 'D.poison_why'): (200, ASSUMED + 'the sentence that poisoned the handle, built at fmt_str("%s failed: %s (%s)")'),
-    ('hip', 'g_err'): (400, ASSUMED + 'the previous sentence, itself held to its own row'),
-    ('hip', 'why'): (400, ASSUMED + 'a sentence built just before, itself held to its own row'),
     ('hip', 'names'): (200, 'the plant names, a short fixed list'),
-    ('hip', 'which'): (64, ASSUMED + 'a short description of the build'),
     ('hip', 'what'): (CALLS(('fail_device', 2)), 'every literal (or "launching " + kernel) it is called with'),
     ('hip', 'kernel'): (CALLS(('check_launch', 2)), 'every literal it is called with'),
     ('hip', 'grammar'): (AS(HIP, 'grammar'), 'its one initialiser'),
     ('hip', 'tnm'): (AS(HIP, 'tnm'), 'its one assignment'),
     # the card's backend
-    ('xrt', 'e.what()'): (160, ASSUMED + "XRT's exception text"),
-    ('xrt', 'w'): (160, ASSUMED + "XRT's exception text (e.what())"),
     ('xrt', 'J.what'): (AS(XRT, 'J.what'), 'every literal the job is given'),
     ('xrt', 'what'): (AS(XRT, 'J.what'), 'the job\'s words'),
     ('xrt', 'J.oom_words'): (AS(XRT, 'J.oom_words'), 'every literal the job is given'),
     ('xrt', 'D->caps_refusal'): (AS(XRT, 'D->caps_refusal'), 'its assignments'),
     ('xrt', 'buf'): (('intmax', XRT, r'char buf\[(\d+)\]', -1), 'a char buf[] filled by a bounded snprintf (each is its own row)'),
-    ('xrt', 'why'): (320, ASSUMED + 'tile_select\'s why[320], or the image reader\'s reason'),
-    ('xrt', 'cu.get_name()'): (32, ASSUMED + "a compute unit's name, as XRT gives it"),
     ('xrt', 'one'): (15, 'char one[16], one "0x%x"'),
     ('xrt', 'known'): (100, 'the KNOWN_VERSIONS, six of them, ", 0x%x" each'),
-    ('xrt', 'declared'): (128, ASSUMED + "the image's compute-unit names, space separated"),
-    ('xrt', 'not_tiles'): (128, ASSUMED + "the image's compute-unit names, space separated"),
     ('xrt', 'hexv'): (10, 'a hex32 and its 0x'),
-    ('xrt', 'also'): (200, ASSUMED + "a short list of compute-unit names"),
-    ('xrt', 'hit'): (60, ASSUMED + "a compute unit's name"),
     ('xrt', 'words(c, c2)'): (40, '"CAPS 0x" + 8 digits + " CAPS2 0x" + 8 digits'),
     ('xrt', 'words(D->caps_words[0], D->caps_words[1])'): (40, 'as words(c, c2)'),
     ('xrt', 'B.lost_why'): (('max', AS(XRT, 'B.lost_why'), AS(XRT, 'B->lost_why')), 'every sentence it is given'),
-    ('xrt', 'how'): (100, ASSUMED + 'a short description of how a run failed'),
     ('xrt', 'name'): (CALLS(('instrument_seed', 0)), 'every literal it is called with'),
 }
 # Arguments that are a caller's or an operator's string, carried whole, which
 # no code bounds: left out of the worst case, each named once with its class.
-# (An ASSUMED bound would be a check that cannot fail; these are not hidden.)
+E_WHY = 'external text our code does not bound'
 ARG_EXC = {
+    ('remote', 'gai_strerror(rc)'): ('E', E_WHY + ': the C library text (backend_remote.c:675, :712)'),
+    ('remote', 'strerror(errno)'): ('E', E_WHY + ': the C library text (backend_remote.c:618)'),
+    ('remote', 'addr'): ('U', "the server operator bind address (backend_remote.c:712)"),
+    ('hip', 'CFT_HIP_ARCH'): ('E', E_WHY + ": the build architecture tokens, from the make line"),
+    ('hip', 'g_err'): ('R', 'a sentence already held at its own row, quoted inside another (backend_hip.cpp:1568)'),
+    ('xrt', 'std::strerror(err)'): ('E', E_WHY + ': the C library text (read_image)'),
+    ('xrt', 'std::strerror(errno)'): ('E', E_WHY + ': the C library text (read_image)'),
+    ('xrt', 'path'): ('U', "the caller artifact path, in read_image's sentences"),
+    ('xrt', 'e.what()'): ('E', E_WHY + ": XRT exception text (about ten XRT sentences)"),
+    ('xrt', 'w'): ('E', E_WHY + ": XRT exception text, copied from e.what()"),
+    ('xrt', 'declared'): ('E', E_WHY + ': the xclbin compute-unit names, space separated'),
+    ('xrt', 'not_tiles'): ('E', E_WHY + ': the xclbin compute-unit names, space separated'),
+    ('xrt', 'also'): ('E', E_WHY + ': the xclbin compute-unit names'),
+    ('xrt', 'hit'): ('E', E_WHY + ": a compute unit name from the xclbin"),
+    ('xrt', 'compute unit inside tile_name(...)'): ('E', E_WHY + ': the cu name in every "tile N (cu)"'),
+    ('xrt', 'faulty tiles after the first in at_where(J)'): ('E', E_WHY + ": one more \"(tile N (cu) STATUS 0x...)\" per faulty tile, up to 64 by code (backend_xrt.cpp:1861)"),
     ('hip', 'D.label'): ('U', 'the caller artifact string, carried whole by fmt_str("%s (%s)") at '
                               'backend_hip.cpp:2847; cut only at cft-serve, past about 600 characters. '
                               'Follow-up: cap it where the label is built'),
     ('hip', 'D->label'): ('U', 'as D.label'),
+    ('hip', 'hipGetErrorString(e)'): ('E', E_WHY + ": the HIP runtime's text"),
+    ('hip', 'hipGetErrorName(e)'): ('E', E_WHY + ": the HIP runtime's text"),
+    ('hip', 'hipGetErrorString(eb)'): ('E', E_WHY + ": the HIP runtime's text"),
+    ('hip', 'hipGetErrorName(eb)'): ('E', E_WHY + ": the HIP runtime's text"),
     ('hip', 'artifact'): ('U', "the caller's artifact string, passed whole"),
     ('xrt', 'artifact'): ('U', "the caller's artifact (the server operator's xclbin path), passed whole"),
 }
@@ -172,10 +192,9 @@ STR_RE = [
     (re.compile(r'cft_format_name\(.*\)'), FMN, 'the format table'),
     (re.compile(r'cft_strerror\(.*\)'), 'strerror', 'the longest cft_strerror text (derived)'),
     (re.compile(r'CFT_CUT\(.*,\s*(\d+)\)'), 'cut', 'CFT_CUT keeps that many characters and "..."'),
-    (re.compile(r'hipGetError(?:String|Name)\(.*\)'), 120, ASSUMED + "the HIP runtime's text"),
     (re.compile(r'hex32\(.*\)'), 8, 'eight hex digits'),
-    (re.compile(r'tile_name\(.*\)'), 50, ASSUMED + '"tile N (cu)": N below 100, a compute unit name of 40'),
-    (re.compile(r'at_where\(.*\)'), 300, ASSUMED + 'a "(tile N (cu) STATUS 0x..., ...)" list of at most four tiles'),
+    (re.compile(r'tile_name\(.*\)'), 'tilename', 'tile N and its compute unit'),
+    (re.compile(r'at_where\(.*\)'), 'atwhere', 'one faulty tile'),
 ]
 # NUM[(group, argument as written)] = widest text in characters, where the
 # argument's type is narrower than its conversion (default: the conversion's).
@@ -420,6 +439,16 @@ def spec_value_inner(spec, group, kind):
     raise Undeclared('bad spec %r' % (spec,))
 
 
+def spec_special(spec):
+    if spec == 'tilename':                   # "tile " + index + " (" + cu + ")"
+        CTX['argexc_used'].add(('xrt', 'compute unit inside tile_name(...)'))
+        return 5 + 20 + 3
+    if spec == 'atwhere':                    # " (" + one faulty tile + ")", the rest external
+        CTX['argexc_used'].add(('xrt', 'faulty tiles after the first in at_where(J)'))
+        return 2 + 5 + 20 + 3 + len(' STATUS 0x') + 8 + 1
+    return None
+
+
 def stmt_end(t, i):
     """Index of the first top-level ; at or after i (strings respected)."""
     d = 0
@@ -455,7 +484,8 @@ def lookup(group, e):
         if m:
             if spec == 'cut':                # CFT_CUT(s, keep): keep characters and "..."
                 return int(m.group(1)) + 3
-            return spec_value(spec, group)
+            sp = spec_special(spec) if isinstance(spec, str) else None
+            return sp if sp is not None else spec_value(spec, group)
     return None
 
 
@@ -860,9 +890,13 @@ def main(argv):
     if problems:
         print('check_error_slots: %d problem(s)' % len(problems))
         return 1
-    assumed = sum(1 for v in STR.values() if str(v[1]).startswith('ASSUMED')) +         sum(1 for v in STR_RE if str(v[2]).startswith('ASSUMED'))
-    print('check_error_slots: %d sentences, every one fits its slot or is a named exception (%d); '
-          '%d declared bounds are ASSUMED, not read from the code' % (len(rows), len(EXCEPTIONS), assumed))
+    by = {}
+    for k, v in list(ARG_EXC.items()) + list(EXCEPTIONS.items()):
+        by[v[0]] = by.get(v[0], 0) + 1
+    print('check_error_slots: %d sentences, every one fits its slot or is a named exception '
+          '(by class: %s; U a caller or operator string, E external text, R a sentence quoted '
+          'from its own row, N a number out of reach)'
+          % (len(rows), ', '.join('%s %d' % kv for kv in sorted(by.items()))))
     return 0
 
 

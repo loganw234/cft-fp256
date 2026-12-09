@@ -618,10 +618,13 @@ every sentence written into a fixed buffer - libcft's `cft_set_error` and
 `CFT_SAY` (319 characters), the remote client's `set_err` and
 `g_sock_err`, cft-serve's answers, and the GPU's and the card's sentences
 as they reach cft-serve's `fail_with` wrapper - and computes each one's
-worst case from its format and a declared bound for every `%s`. A site
-that does not fit must be on the script's named exception list, an
-argument with no declared bound fails by name, and a bound marked ASSUMED
-(nothing in the code enforces it) is counted on the output line. It
+worst case from its format and a declared bound for every `%s`, each
+bound read from the code that makes it true (a table, a buffer's size, a
+literal passed to a function). A site that does not fit must be on the
+script's named exception list, an argument with no declared bound fails
+by name, and an argument no code of ours bounds (a caller's artifact, an
+environment value, a library's error text) is named once, with its class
+(U, E, R), and the output line counts them by class. It
 plants four faults in memory on every run (a sentence lengthened, a `%s`
 left undeclared, an exception removed, `CFTR_MSG_MAX` lowered to 512) and
 requires each to fail. A few seconds, no compiler, no skip.
