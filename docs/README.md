@@ -1,9 +1,9 @@
 # The documents, by what you open them for
 
-Sixty files, 108,398 lines. Flat in one directory they look like one
+Sixty files, 108,424 lines. Flat in one directory they look like one
 undifferentiated pile; they are not, and the split is close to even:
 
-- **30,469 lines you consult while working** — the three under *Start here*,
+- **30,495 lines you consult while working** — the three under *Start here*,
   the contract, and the reference you call into;
 - **7,978 lines of tool manual**, one per shipped program;
 - **4,517 lines of operations**, read when you are about to do something to
