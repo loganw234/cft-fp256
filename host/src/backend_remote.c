@@ -151,7 +151,7 @@ void cftr_clear_error(void) {}
 
 static char g_sock_err[256];
 static int  g_sock_timed_out;
-static char g_err[512];
+static char g_err[CFTR_MSG_MAX];
 
 static void set_err(const char *fmt, ...)
 {
