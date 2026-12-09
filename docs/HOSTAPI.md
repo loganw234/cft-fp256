@@ -2366,29 +2366,51 @@ with 2,313 static slots. Since G3G a HELD chunk (`CFT_HIP_PROG_CHUNK`,
 below) has min(free / 8, 1 GiB): on the RTX 5060 Ti, whose eighth of free
 memory is past 1 GiB, 16,128 at 256, 8,064 at 512, 2,016 at 2,048, 1,008
 at 4,096 and 504 at 8,192 when it indexes, and 1,784 with 2,313 static
-slots; on the RX 7600 an eighth of its free memory at open sets it
-(1,025,274,368 bytes beside 8,202,194,944 free: 7,696 at 512 and 480 at
-8,192, MEASURED by the leg's probe), so its kmax moves with what else
-holds the device's memory. The room is the holder's alone because a
-launch's lanes set its rate, and more lanes are not always faster: the
-table below. Measured on a fresh handle at the 256 MiB pool (a plant
-build's probe; round 3's G3F), a launch
+slots; on the RX 7600 an eighth of its free memory at open sets it, so
+its kmax moves with what else holds the device's memory: 7,696 to 7,832
+at 512 and 480 to 488 at 8,192 in G3G's runs (MEASURED by the probe).
+The room is the holder's alone because a launch's lanes set its rate, and
+more lanes are not always faster: the table below. Measured on a fresh
+handle at the 256 MiB pool (a plant build's probe; round 3's G3F), a launch
 carries 2,048 lanes at 256 and with 273 static slots at 512 - the first
 chunk, which doubles only while twice it fits - and kmax from 1,024 on:
 1,008, 504 at 2,048, 248 at 4,096, 120 at 8,192 and 440 with 2,313 static
 slots, each as computed. A 64-iteration STX/LDX program then runs, at fp64,
 736,739 lanes a second at 256, 91,922 at 2,048 and 14,037 at 8,192 on the
-RX 7600 (65,536 lanes a call), and 87,207, 2,789 and 516 on the RTX 5060
-Ti (8,192). Most of a deep call is a cost each lane pays once, not the loop:
+RX 7600 (65,536 lanes a call), and 87,207, 2,789 and 516 on the RTX 5060 Ti
+(8,192). Most of a deep call is a cost each lane pays once, not the loop:
 at REPEAT 1 the call at 8,192 takes 88 per cent of REPEAT 64's time on the
 RX 7600 and 99.8 per cent on the 5060 Ti (97 at 256) - believed to be the clear of a lane's
 whole reach (seq_exec.h's memset) and the launches it forces, not separated
 by a measurement. That cliff is a known limit for round 4's tuning.
-[[G3G-M: the table - cft-debris's case at 512 and 8,192 on both GPUs: base, unset, held kmax, held 2016]]
-**For a deep program, hold `kmax`** where the table shows it faster: at
-8,192 on the RX 7600 it is 1.59x the adaptive rule's rate (G3G, MEASURED);
-at 512 a launch of more than 2,016 lanes was slower there, and the rule's
-own ceiling is what an unset caller gets.
+
+cft-debris's case - degree 8 by Horner's rule through STX/LDX at reach
+the depth, fp64, 65,536 lanes a call on a fresh handle - in lanes a
+second, the median of 5 calls (at 8,192 on the RTX 5060 Ti of 2, base
+and unset there from one interleaved run: base, unset, base, unset);
+"base" is the library before G3G, "unset" sets nothing, "held" sets
+`CFT_HIP_PROG_CHUNK` (round 3's G3G, MEASURED; docs/VALIDATION.md):
+
+| | RX 7600, 512 | RX 7600, 8,192 | RTX 5060 Ti, 512 | RTX 5060 Ti, 8,192 |
+|---|---|---|---|---|
+| base | 582,169 | 15,887 | 44,115 | 462 |
+| unset | 585,725 | 15,870 | 44,457 | 461 |
+| held `kmax` (lanes a launch) | 279,204 (7,832) | 25,842 (488) | 127,827 (8,064) | 667 (504) |
+| held 2016 | 579,635 | refused: past kmax | 44,306 | refused: past kmax |
+| held 1024 | | | 22,840 | |
+| held 4096 | | | 91,338 | |
+
+Unset launches what the base did - 2,016 lanes at 512, and at 8,192 120
+on the RX 7600 and the rule's 56 on the RTX 5060 Ti - and runs at the
+base's rate. **For a deep program, hold `kmax`** where the table shows it
+faster, which depends on the GPU: at 8,192 it is 1.63 times the rule's
+rate on the RX 7600 and 1.38 to 1.44 times on the RTX 5060 Ti (against
+the base measured before it and after it); at 512 it is 2.90 times on
+the RTX 5060 Ti, whose launch took 44.5 to 44.9 ms from 1,024 lanes to
+4,096, so that its rate follows the lanes a launch, and 0.48 times on
+the RX 7600, whose time a lane rose past 2,016 lanes a launch.
+Measure a held chunk on the GPU it is for. The rule is the base's: tuning
+it (it doubles on a launch's time, not on its time a lane) is round 4's.
 
 **A held program chunk (round 3, G3G, 2026-12-09).** `CFT_HIP_PROG_CHUNK`,
 read at open in every build, holds a program's chunk for the handle - for
@@ -2424,8 +2446,12 @@ project's Windows desktop the display driver's timeout is `TdrDelay` =
 60 and `TdrDdiDelay` = 60 seconds (GraphicsDrivers; TdrLevel,
 TdrLimitTime and TdrLimitCount not set; READ from the registry by the
 lead, 2026-12-08), and WSL2's CUDA is BELIEVED held to it, not shown;
-[[G3G-M: the RX 7600 machine's amdgpu lockup_timeout, READ]]. The
-longest launch at `kmax` measured: [[G3G-M: longest launch at kmax on each GPU]].
+on the RX 7600 machine (Linux 7.0) amdgpu's `lockup_timeout` is not set
+(its module parameter reads empty), and the module's own description gives
+the default as 2,000 ms (READ, 2026-12-09). The longest launch at `kmax`
+measured, cft-debris's case at fp64: 764 ms at 8,192 (504 lanes) and 58
+ms at 512 (8,064) on the RTX 5060 Ti; 21 ms at 8,192 (488) and 29 ms at
+512 (7,832) on the RX 7600 (G3G, MEASURED).
 
 **Buffers, and the authority rule.** `buffers_resident` is 1 (the
 round's second part, G1B2). A `cft_alloc`'d buffer gets ONE device

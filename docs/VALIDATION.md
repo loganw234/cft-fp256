@@ -31418,3 +31418,216 @@ The plant depth-clamp itself, unmutated: red at the tip, 30 failed of 108 on bot
 - **"Four formats if at most +30 s":** the bound could not be met even at two formats (+67 s on the RX 7600 across the stage's four runs of the leg); the lead accepted that and said not to cut further.
 - **seq_check's deep run:** nothing wrong; the brief's bound of +120 s a GPU held on the RX 7600 (+36.8 s) and not on the 5060 Ti (+218.2 s quiet), so its other branch applies: the stage stays at 2,048 with its comment, the 8,192 run by hand.
 - The brief's line numbers held at the base (READ, the ledger's first entry).
+
+## 2026-12-09 - the GPU backend's round 3, parcel G3G: a program's chunk held by `CFT_HIP_PROG_CHUNK` in every build, and a 1 GiB program scratch pool (at most free / 8) for a held chunk, the adaptive rule keeping the base's 256 MiB, for cft-debris's round P; measured on both GPUs (Opus 5.5)
+
+**What it is.** cft-debris asked on 2026-12-08 for two things for its round P, deep and heavy programs on hip:N: a chunk setting honoured in a normal build, and a 1 GiB pool bounded by free / 8. Logan, asked whether to take them as a parcel after G3F's merge: "Both in a followup"; on 2026-12-09: "Are we able to start work today early? ... especially aiming for cft-debris asks". Base 6ec214d7 (G3F's tip, before its merge); brief Data/runs/2026-11-11-gpu-backend/briefs/G3G.md; branch g3g, commits 12993f81 (the code and the words), 70ebb6f8 (the lead's change) and the docs commit that carries this entry.
+
+**The change.**
+- host/src/backend_hip.cpp:
+  - `POOL_MAX` is 1 GiB (`pool_cap` = min(free / 8, 1 GiB) at open), a held chunk's: `kmax`, the refusal and its sentence use it. `POOL_RULE_MAX` is the base's 256 MiB (`pool_rule` = min(free / 8, 256 MiB)), the adaptive rule's: its ceiling `kmax_rule`, the call's kmax with that pool, clamps the adaptive chunk and bounds its doubling (and clamps a plant build's `CFT_HIP_CHUNK`, as at the base), so a caller who holds nothing launches and allocates exactly what 6ec214d7 did (the lead's change, below). A static_assert holds 8 lanes in 256 MiB at the deepest reach. `STAGE_MAX` stays 64 MiB.
+  - `read_prog_chunk`, called at open in every build after the plants: `CFT_HIP_PROG_CHUNK` unset or empty is the adaptive rule; exactly `kmax` holds every launch at the call's kmax; a decimal multiple of 8 from 8 to 2^30 holds every launch at that many lanes; anything else is `CFT_ERR_INVALID_ARGUMENT` at open, naming the artifact, the variable, the value and the forms. In a plant build, beside `CFT_HIP_CHUNK`, it is refused at open by name.
+  - In prog_impl a held number above the call's kmax refuses the call, `CFT_ERR_INVALID_ARGUMENT` before any launch, by `PROG_HOLD_OVER`: the variable and value, `hip:<ordinal>`, kmax, which bound sets it (the stage or the scratch pool) with its bytes and a lane's, and the hint that `CFT_HIP_PROG_CHUNK=kmax` holds each program at its own. Two static_asserts hold its worst case to 319 characters (293).
+  - While held, the adaptive rule is off: the handle's adaptive chunk (`D.prog_chunk`) is untouched.
+  - `CFT_HIP_INFO=1` prints `cft hip: CFT_HIP_PROG_CHUNK=<kmax or n>` after the device line.
+  - The plant build's probe (`cfth_plant_prog_probe`) gains six values from the seventeenth, none reordered: the hold, the adaptive chunk at the call's start and end, the longest and shortest launch in microseconds, timed as the rule times one, and `kmax_rule`.
+  - The head comment: kmax, the hold, and decision 8 (the launch's time is the caller's once held).
+- python/cft_golden/cert2.py, host/tools/audit.c, host/tools/segrun.c: `CFT_HIP_PROG_CHUNK` between `CFT_HIP_PLANT` and `CFT_HIP_TIER`, 25 names. docs/CERTIFICATES.md's paragraph names it.
+- host/tests/hip_test.c: the leg `prog-chunk` (below).
+- verify/run.sh: the GPU block unsets it and its `env` check names it (the eleventh); `hip_devlines` leaves out its INFO line; `hip-tier` runs the leg on the default build and the plants' build (`HIP-TIER-PROG-CHUNK`).
+- verify/test-hip-stage.sh: case 10's log carries the new INFO lines; case 11 the eleven names and cert2's 25, a copy without the name red; case 14 exports it.
+- verify/hip_campaign.py: `UNSET` names it (eleven), at the lead's word; verify/test-hip-campaign.sh's c11 exports it.
+- docs/HOSTAPI.md (Staging, Scratch depth with the measured table, the held chunk's paragraph), docs/VERIFICATION.md (`hip-tier`'s row and description; 24 names to 25), docs/README.md's counts. No vendored file changes (`sync.py --check`: 39 files identical).
+
+**READ at the base.**
+- A backend's sentence is not cut at 319: in a HIP build `cftx_last_error` is `cfth_last_error` (backend.h:56), which device.c's `cft_last_error` returns whole (device.c:1408), a `std::string`. G3F's cut sentence was device.c's own, in the 320-byte slot. `PROG_HOLD_OVER` is held to 319 all the same (the brief's bound), so the leg's length check, not a tail check, is what sees a longer one (the mutant `long`).
+- hip:N accepts leading zeros, so the artifact - and the handle's label, `"%s (%s)"` of it and the device's name (backend_hip.cpp, open) - has no length bound. The refusal names `hip:<ordinal>`; the leg opens a 330-digit hip:N to hold that.
+- The pool is allocated lazily at the largest launch x reach x 260 bytes; only a launch near kmax fills it. An adaptive run starts at 2,048 lanes and doubles after a full launch under 62 ms while twice fits kmax; the handle's adaptive chunk carries across its calls and programs.
+
+**The lead's change, and why (round 4's evidence).** At the first code commit (12993f81) the adaptive rule had the 1 GiB pool too. Its first measurement, on the RX 7600 at 07:19-07:22 (fp64, 65,536 lanes, cft-debris's degree-8 Horner through STX/LDX, a fresh handle, a warm-up and 5 calls; the machine idle: no process, 56 MB of 8,176 MB VRAM in use), MEASURED:
+
+| depth | variant | lanes a launch | launches | launch ms | lanes/s |
+|---|---|---|---|---|---|
+| 512 | the base (6ec214d7 + the probe patch; 256 MiB, kmax 2,016) | 2,016 | 33 | 1.9-4.0 | 591,682 (again: 580,250) |
+| 512 | 12993f81 unset (1 GiB, kmax 7,832; the rule doubled to 4,096) | 4,096 | 16 | 11.5-12.6 | 353,283 (again: 354,609) |
+| 512 | 12993f81 held `kmax` | 7,832 | 9 | 6.6-29.3 | 276,548 |
+| 512 | 12993f81 held 1,024 | 1,024 | 64 | 1.7-2.6 | 484,813 |
+| 512 | 12993f81 held 2,016 | 2,016 | 33 | 2.1-3.9 | 595,555 |
+| 512 | 12993f81 held 4,096 | 4,096 | 16 | 11.5-12.8 | 358,695 |
+| 8,192 | the base (kmax 120) | 120 | 547 | 4.5-7.6 | 15,992 |
+| 8,192 | 12993f81 unset (kmax 488, the rule's chunk capped there) | 488 | 135 | 9.1-20.5 | 25,392 |
+| 8,192 | 12993f81 held `kmax` | 488 | 135 | 9.1-20.6 | 25,299 |
+| 8,192 | 12993f81 held 240 | 240 | 274 | 4.5-16.2 | 15,712 (3 calls) |
+| 8,192 | 12993f81 held 120 | 120 | 547 | 4.5-7.7 | 15,897 (3 calls) |
+
+On the RX the lanes a launch set the rate, not the build or the pool's size: held at 2,016 the tip ran the base's rate. At 512 the rule, given room, doubled to 4,096 lanes (a 12 ms launch, under the 62 ms that doubles it) and ran 0.60x the base; at 8,192 more lanes a launch ran 1.59x. The lead: "that 0.60x is a regression for a caller who sets nothing, and it hits cft-debris's own case ... It does not merge as known limits. Change first" (a lead's decision within the brief's decisions 2 and 6): unset is the base exactly, the 1 GiB room a hold's alone, a probe field and a check with a mutant, the RX re-measured. The rule's own tuning - its 62 ms doubling and these rates by lanes a launch - is round 4's; nothing else in the rule changed.
+
+**The leg** (hip-test `-l prog-chunk`; at fp64 and fp256, under `CFT_HIP_TIER=generic` and `fixed`, the variable set for each open alone; two programs, each lane its own: a shallow FMA, no scratch, whose kmax the stage sets, and an STX/LDX walk of 8 slots, which indexes, so its kmax is the pool's at the handle's depth; `a` read through an index table, so a chunk's table window is exercised):
+- (i) every held and unset run bit for bit the software handle's first n lanes (deposits and lane bytes) - 8 and 24 at three crossings and five lanes, kmax on the deep program at 3 x kmax + 5 at depth 512, unset (empty at the second tier) past three crossings of 4,096;
+- (ii) the probe (plants' build): the hold, chunk0, the launch count ceil(n / chunk0), the largest and the last launch, and the adaptive chunk the same at the call's end as at its start;
+- (iii) `kmax` under kmax: one launch of chunk0 = kmax, on the shallow program (the stage's kmax, equal to the refusal's) and on the deep one at 512 and at 8,192;
+- (iv) a hold above kmax refused at the call: at 2^30 on both programs, both formats and both tiers; at the shallow program's kmax + 8 (kmax itself runs); and through a hip:N of 330 digits at 8,192. Each: invalid argument, the head of the sentence with the ordinal and the kmax, at most 319 characters, ending with the hint, no deposit or lane byte written;
+- (v) nine malformed values refused at open by name: `0`, `7`, `12`, `-8`, `8 ` (a space), `0x10`, `KMAX`, `kmaxx`, `1073741832`;
+- (vi) in the plants' build, the variable beside `CFT_HIP_CHUNK=64` refused at open (with `8` and with `kmax`), and `CFT_HIP_CHUNK=64` alone opening;
+- (vii) the pool min(free / 8, 1 GiB) and the stage min(free / 8, 64 MiB) from the probe's free at open, the reach the depth at 260 bytes a slot, kmax the pool's lanes down to 8, at 512 and 8,192;
+- (viii) (the lead's change) on every run the probe reads, the adaptive rule's ceiling (the probe's 22nd value) the base's rule computed from the probe's free memory, lane bytes and kmax - min(kmax, the 256 MiB pool's lanes down to 8) - and on each unset run chunk0 the adaptive chunk within that ceiling and the largest launch within it; at 512 the ceiling (2,016) under kmax.
+- The default build has no probe: (ii), (iii)'s probe half, (vi) and (vii) are NOT RUN there, by name; the stage requires 0 NOT RUN in the plants' build.
+- **The design points the lead approved:** the crossing runs are at depth 512, not 8,192, for their cost: at 8,192 a call of 3 x kmax + 5 = 1,517 lanes would cost about 3 s on the RTX 5060 Ti (G3F's 516 lanes a second there), at 512 the whole leg, its 24,197 lanes on the RTX 5060 Ti (3 x 8,064 + 5) among them, takes 2.8 s there and 1.7 s on the RX 7600 (23,093 lanes); the hold at 8,192 stays for (iii) and (vii) at n 16. (iv)'s bound is tested on the shallow program, whose kmax (the stage's) is the same on every handle, because on the RX 7600 the deep program's kmax is free / 8's and moves with the memory other handles hold.
+
+**The leg's runs and the checks at 70ebb6f8**, before the stages, each GPU run in its lock: on the RTX 5060 Ti (08:29) the default build 76 checks, 0 failed, 2 NOT RUN, in 2.9 s, and the plants' build 177 checks, 0 failed, in 2.8 s, 13 opens with 13 INFO lines each; on the RX 7600 (08:50) 76, 0 failed, 2 NOT RUN in 1.7 s and 177, 0 failed in 1.7 s, 13 and 13. Every build with 0 warnings (the default and plants' trees on both GPUs, the ten mutants, tip0's HIP=0 cft-audit, cft-segrun and cft-serve). On the desktop (08:14-08:19): figures, `sync.py --check` (39 identical), test_cert2.py 106 passed, `bash -n` and `git diff --check` clean, test-hip-stage.sh 19 cases 0 failed; in cft-gpu test-hip-campaign.sh 42 cases 0 failed, audit_check.py section 1 109 checks 0 failed (1 skipped: the tree in no git repository), segrun_check.py `--v2-only` 359 checks 0 failed.
+
+**The mutants** (each a copy of the plants' tree with one edit, built and run through the leg on the RTX 5060 Ti at 70ebb6f8, idx-chunk, pool256 and ceiling1g on the RX 7600 too; correctness only):
+
+| mutant | the edit | result |
+|---|---|---|
+| (plant) idx-chunk | `CFT_HIP_PLANT=idx-chunk`: every chunk reads its table from entry 0 | red: 16 failed, all (i), on both GPUs |
+| ruleon | the rule left on while held | red: 19 failed, (ii) |
+| kmax2048 | `kmax` read as 2,048 lanes | red: 10 (ii), 2 (i), 2 (vii) |
+| boundhi | the bound at kmax + 8 | red: 4 (iv) |
+| boundlo | the bound at kmax - 8 (kmax refused) | red: 2 (i); 171 checks, against 177, where the hold at kmax was refused |
+| pool256 | `POOL_MAX` back at 256 MiB | red: 6 (vii), 4 (viii) on the RTX 5060 Ti; 10 failed, 6 (vii) and 4 (viii), on the RX 7600 |
+| noconflict | the plants' build's conflict check removed | red: 2 (vi) (15 INFO lines counted against 13 opens) |
+| malformed | a malformed value read as unset | red: 9 (v) |
+| long | the sentence 87 characters longer | red: 11 (iv) |
+| label | the sentence naming the handle's label, not hip:<ordinal> | red: 11 (iv), 4 (iii), 4 opening checks, 8 more; 129 checks (the refusals' kmax unread) |
+| ceiling1g | the adaptive rule's ceiling taken from the 1 GiB kmax (the lead's change undone) | red: 14 (viii) on the RTX 5060 Ti ("the adaptive rule's ceiling 8064, the base's rule 2016") and 14 (viii) on the RX 7600 |
+
+And the lists' holds, each red with the name taken out of one copy, MEASURED: test_cert2.py's two (`test_the_environment_list_is_the_codes_getenv_calls`, `test_the_contract_names_the_environment_list`) both FAILED; audit_check.py's section 1 (audit.c's list against cert2) 1 failed (green on the tip: 109 checks, 0 failed, 1 skipped, the tree in no git repository); segrun_check.py `--v2-only` (segrun.c's `ENV_NAMES` against cert2) 1 failed (the tip: 359 checks, 0 failed); test-hip-stage.sh case 10 (`hip_devlines` without the term) FAIL, cases 11 and 14 (the unset without the name) both FAIL (the tip: 19 cases, 0 failed); test-hip-campaign.sh c11 (`UNSET` without it) 1 failed, c11 (the tip: 42 cases, 0 failed).
+
+**Every check that relies on a chunk crossing or a kmax figure, read (decision 4).** Each crossing check in the stages gets its crossing from `CFT_HIP_CHUNK` in the plants' build, from the 64 MiB stage, or from the library's own chunk - none from the pool - so the 1 GiB pool leaves each able to fail:
+- idx-chunk, idx-none and src-trunc on the small fp64 indexed leg at `CFT_HIP_CHUNK=8`, and its control: 8 lanes a launch at any pool (the strict program's kmax at 256 was 4,032, now 16,128; both far above 8).
+- chunk-tail and the control `aug-chunk64` (`CFT_HIP_CHUNK=64`): an augmented call's chunk, elementwise, no pool.
+- The depth leg's `CFT_HIP_CHUNK=64` control (n 100 and 300): 64 at any pool (kmax at 8,192 was 120, now 504). Without the variable the leg never crossed at the base either (100 < 120; the 273-slot program's 300 lanes are one launch).
+- progtier (d), `CFT_HIP_CHUNK=64` on a program with no scratch: the stage's kmax.
+- divsqrt's 5,000 lanes cross divsqrt.c's own 4,096-lane chunk; its images have no scratch.
+- The indexed leg's 96 MiB source: no scratch; the stage sets its crossings.
+- seq_check through hip:0 at `--device-depth 2048`: its programs run at most 193 lanes, under kmax at the base (504) and now (2,016): it never crossed.
+- device-test `--scratch-depth 8192 -n 96`: 96 lanes, under 120 and 504: it never crossed.
+- One crossing of the default build, on which no check relies, would have gone at 12993f81 and is the base's again since the lead's change: the indexed leg at `-s all`, its strict program (LDX, reach 256) at 5,000 lanes, capped at 4,032 a launch by the base's pool (two launches); with the rule at 1 GiB the cap was 16,128, one launch once the handle's adaptive chunk had passed 5,000. The rule's ceiling is the base's kmax again, so every unset launch is the base's. The table windows' crossing check is idx-chunk's, at 8 lanes.
+- The new leg is the only check that relies on the 1 GiB pool's kmax (its mutant pool256 red) or the rule's ceiling (ceiling1g red).
+
+**cft-debris's case, measured** (decision 5, after the lead's change, at 70ebb6f8). g3g_bench.c (scratch, not committed): degree 8 by Horner's rule through STX/LDX at reach the depth (the program indexes), fp64, 65,536 lanes a call, staged, on a fresh handle of the plants' build (for the probe; no plant set), a warm-up call, then N timed calls; the median. The base's rows are 6ec214d7's library with the scratch probe patch below. The default build was not timed: BELIEVED the same, the plants' code running only when a plant or `CFT_HIP_CHUNK` is set. The RX 7600 at 08:50-08:52 (5 calls each; idle: no process, the machine running nothing else), the RTX 5060 Ti in the lead's quiet, 08:58:45-09:19:35 (5 calls at 512, 2 at 8,192; the 5060 Ti running nothing else, the 4070 idle, the desktop's CPU 0-9 %), then, at the lead's word in a second quiet, the interleave: base, unset, base, unset at 8,192, one timed call each after its warm-up call, 09:25:28-09:44:44. Launch times are the probe's, as the rule times a launch.
+
+| GPU | depth | variant | lanes a launch | launches | longest launch | lanes/s | x base |
+|---|---|---|---|---|---|---|---|
+| RX 7600 | 512 | base | 2,016 | 33 | 4.0 ms | 582,169 | 1 |
+| RX 7600 | 512 | unset (the rule's ceiling 2,016) | 2,016 | 33 | 4.3 ms | 585,725 | 1.01 |
+| RX 7600 | 512 | held `kmax` | 7,832 | 9 | 28.8 ms | 279,204 | 0.48 |
+| RX 7600 | 512 | held 2016 | 2,016 | 33 | 4.1 ms | 579,635 | 1.00 |
+| RX 7600 | 8,192 | base | 120 | 547 | 7.6 ms | 15,887 | 1 |
+| RX 7600 | 8,192 | unset (ceiling 120) | 120 | 547 | 7.6 ms | 15,870 | 1.00 |
+| RX 7600 | 8,192 | held `kmax` | 488 | 135 | 20.6 ms | 25,842 | 1.63 |
+| RX 7600 | 8,192 | held 2016 | refused at the call, by name (kmax 488) | | | | |
+| RTX 5060 Ti | 512 | base | 2,016 | 33 | 44.7 ms | 44,115 | 1 |
+| RTX 5060 Ti | 512 | unset (ceiling 2,016) | 2,016 | 33 | 44.6 ms | 44,457 | 1.01 |
+| RTX 5060 Ti | 512 | held `kmax` | 8,064 | 9 | 58.5 ms | 127,827 | 2.90 |
+| RTX 5060 Ti | 512 | held 2016 | 2,016 | 33 | 44.8 ms | 44,306 | 1.00 |
+| RTX 5060 Ti | 512 | held 1024 | 1,024 | 64 | 44.9 ms | 22,840 | 0.52 |
+| RTX 5060 Ti | 512 | held 4096 | 4,096 | 16 | 44.8 ms | 91,338 | 2.07 |
+| RTX 5060 Ti | 8,192 | base | 56 (the rule's chunk) | 1,171 | 124.0 ms | 484 | 1 |
+| RTX 5060 Ti | 8,192 | unset (ceiling 120) | 56 | 1,171 | 129.2 ms | 469 | 0.97 |
+| RTX 5060 Ti | 8,192 | held `kmax` | 504 | 131 | 764.4 ms | 667 | 1.38 |
+| RTX 5060 Ti | 8,192 | held 2016 | refused at the call, by name (kmax 504) | | | | |
+
+The interleave (RTX 5060 Ti, 8,192, base and unset each opened afresh; each run's warm-up call and its timed call, in seconds; every run 1,171 launches of at most 56 lanes, the adaptive chunk 56 before and after, the longest launch 121.8-125.7 ms):
+
+| run | started | warm-up call | timed call | lanes/s |
+|---|---|---|---|---|
+| base1 | 09:25:28 | 142.017 | 142.001 | 462 |
+| unset1 | 09:30:20 | 142.051 | 142.031 | 461 |
+| base2 | 09:35:08 | 142.056 | 141.983 | 462 |
+| unset2 | 09:39:57 | 142.045 | 142.013 | 461 |
+
+Readings, MEASURED unless marked:
+- Unset is the base on the RX 7600 at both depths (1.01 and 1.00) and on the RTX 5060 Ti at 512 (1.01), with the base's launches: 33 of 2,016 at 512, 547 of 120 at 8,192 on the RX. On the RTX 5060 Ti at 8,192 the bench's two runs differed, unset 139.87 s a call against the base's 135.33 (0.97x) with the same launches and the same pool bytes; interleaved, the eight calls were 141.98 to 142.06 s, unset's mean 0.02 per cent over the base's: equal. The device had drifted about 5 per cent slower over the hour (135 s a call at 09:00, 140 at 09:07, 142 from 09:25), NOT EXPLAINED: nothing else ran on it and the 4070 was idle. Held `kmax` at 8,192 ran at 09:14 between the two, so its gain there is 1.38x against the base before it and 1.44x against the interleave's.
+- The two GPUs answer a held chunk oppositely at 512. On the RX 7600 a launch's time a lane rises past 2,016 lanes (2,016 in 1.9-4.0 ms, 4,096 in 11.5-12.8 ms, 7,832 up to 28.8 ms), so kmax runs 0.48x and the 1 GiB rule's 4,096 ran 0.60x (12993f81). On the RTX 5060 Ti a launch took 44.5-44.9 ms from 1,024 lanes to 4,096 and 58.5 ms at 8,064, so the rate follows the lanes a launch: 1,024 0.52x, 4,096 2.07x, kmax 2.90x. At 8,192 kmax is faster on both: 1.63x on the RX 7600, 1.38x on the RTX 5060 Ti.
+- With the 1 GiB kmax as its ceiling, the rule (it doubles after a full launch under 62 ms) would have taken both GPUs to 4,096 at 512: 0.60x on the RX 7600 (measured at 12993f81) and, by the held row, about 2.07x on the RTX 5060 Ti (BELIEVED: the rule's own run there at 12993f81 was not measured). The lead's change keeps both at the base's 2,016 and leaves the 5060 Ti's gain to a caller who holds `kmax`; HOSTAPI's advice is per GPU. This is round 4's evidence: a launch's time does not tell a GPU whose time is flat in lanes from one whose time a lane rises.
+- At 8,192 on the RTX 5060 Ti the rule's chunk is 56 at the timed calls' start and end (BELIEVED: the warm-up's launches at the ceiling 120 passed 250 ms and halved it; the probe keeps the last call alone), its launches 35-129 ms; the RX 7600 keeps 120 (launches 4.5-7.6 ms).
+- The RX 7600 runs this case 13 (512) to 33 (8,192) times the RTX 5060 Ti's rate, base against base; G3F measured the same order on its STX/LDX loop (14,037 against 516 lanes a second at 8,192). Not explained here.
+
+**The timeouts** (decision 8). The Windows desktop's `TdrDelay` = 60 and `TdrDdiDelay` = 60 (the lead's READ of the registry, 2026-12-08); WSL2's CUDA held to it BELIEVED, not shown. The RX 7600 machine's `/sys/module/amdgpu/parameters/lockup_timeout` (kernel 7.0.0-42-generic): empty, not set; `modinfo -p amdgpu` describes it as "GPU lockup timeout in ms (default: 2000. 0: keep default value. negative: infinity timeout)", READ 2026-12-09, no sudo. The longest launch at kmax measured, cft-debris's case at fp64 (the probe's longest launch): on the RTX 5060 Ti 58.5 ms at 512 (8,064 lanes) and 764.4 ms at 8,192 (504); on the RX 7600 28.8 ms at 512 (7,832) and 20.6 ms at 8,192 (488). Each is under its own machine's timeout: 60 s on the desktop, if WSL2 is held to it, and 2 s on the RX machine.
+
+**The base's scratch probe patch** (approved by the lead; applied to a copy of 6ec214d7's backend_hip.cpp by a scratch script for the base's measurement rows alone, never committed): the probe's five values as the tip has them (the hold always 0), all inside `#ifdef CFT_HIP_PLANTS` but the struct's new line:
+
+```diff
+--- host/src/backend_hip.cpp at 6ec214d7
++++ the patched copy (the base rows alone)
+@@ -1974,6 +1974,7 @@
+ struct ProgProbe {
+     uint64_t n, esz, reach, lane_pool, pool_cap, stage, head, lane_in, lane_out,
+         kmax, chunk0, launches, max_launch, min_launch, src_bytes, free_at_open;
++    uint64_t hold, prog_chunk_in, prog_chunk_out, max_us, min_us;  /* G3G's patch */
+ };
+ ProgProbe g_probe;
+
+@@ -2368,6 +2369,8 @@
+     }
+     const size_t chunk0 = chunk;
+     uint64_t pr_launches = 0, pr_max = 0, pr_min = 0;
++    const uint64_t pr_chunk_in = D.prog_chunk;                       /* G3G's patch */
++    uint64_t pr_max_us = 0, pr_min_us = 0;
+ #endif
+
+     /* which of the ten are resident (bind_call): the stage carries the rest */
+@@ -2561,6 +2564,13 @@
+             pr_max = k;
+         if (!pr_min || k < pr_min)
+             pr_min = k;
++        {                                                            /* G3G's patch */
++            const uint64_t us = (uint64_t)(ms * 1000.0 + 0.5);
++            if (us > pr_max_us)
++                pr_max_us = us;
++            if (pr_launches == 1 || us < pr_min_us)
++                pr_min_us = us;
++        }
+ #endif
+         if (md && !rd)
+             std::memcpy((uint8_t *)deposits + first * md * esz, D.host + o_dep,
+@@ -2614,7 +2624,8 @@
+ #ifdef CFT_HIP_PLANTS
+     g_probe = ProgProbe{n, esz, reach, lane_pool, D.pool_cap, D.stage, head, lane_in,
+                         lane_out, kmax, chunk0, pr_launches, pr_max, pr_min, src_up,
+-                        D.free_at_open};
++                        D.free_at_open, 0, pr_chunk_in, (uint64_t)D.prog_chunk,
++                        pr_max_us, pr_min_us};                       /* G3G's patch */
+ #endif
+     return CFT_OK;
+ }
+@@ -3655,7 +3666,9 @@
+                           g_probe.pool_cap, g_probe.stage, g_probe.head, g_probe.lane_in,
+                           g_probe.lane_out, g_probe.kmax, g_probe.chunk0,
+                           g_probe.launches, g_probe.max_launch, g_probe.min_launch,
+-                          g_probe.src_bytes, g_probe.free_at_open};
++                          g_probe.src_bytes, g_probe.free_at_open,
++                          g_probe.hold, g_probe.prog_chunk_in, g_probe.prog_chunk_out,
++                          g_probe.max_us, g_probe.min_us};           /* G3G's patch */
+     const int m = (int)(sizeof v / sizeof v[0]);
+     int i;
+     for (i = 0; i < m && i < nout && out; i++)
+```
+
+**The stages at the code commit** (item 7), `verify/run.sh --only hip,hip-tier --require-all` from a bundle clone of branch g3g at 70ebb6f882591b6d6030a3aabf407cf30b667978 (the clone's SHA, its status clean and G3G's markers each found once, asserted before the run), inside each GPU's lock, both PASS with nothing skipped and 0 inner skips:
+
+| GPU | when | hip | hip-tier | the base's (G3F's at 6ec214d7 / dcca4353) |
+|---|---|---|---|---|
+| RX 7600 | 08:52:25-09:43:42 | ok 1,854 s | ok 1,220 s | 1,663 s and 1,184 s |
+| RTX 5060 Ti | 09:44:45-10:19:41, in the lead's quiet | ok 1,130 s | ok 960 s | 1,120 s and 956 s |
+
+- Counts, each GPU: hip RED 16, GREEN 9, ok 361, NOTE 0, FAIL 0, 123 device lines, 26 CHUNK lines - the base's; hip-tier RED 57, GREEN 18, ok 47 (the base's 45 and the leg's two), NOTE 0, FAIL 0, 26 PROG_CHUNK lines (13 opens on each build). The leg inside hip-tier: on the RX 7600 the default build 76 checks, 0 failed, 2 NOT RUN, 1.9 s, and the plants' build 177 checks, 0 failed, 2.0 s (5 s by its files' times); on the RTX 5060 Ti 3.0 s and 3.0 s (7 s by its files' times); within the brief's +30 s a GPU. No out-of-memory line in any of G3G's logs on either GPU.
+- The ceilings: hip's on the RX 7600 is 1,900 s since G3F's merge (main 17118502; 1,800 s before it, the figure this branch's VERIFICATION still carries), and 1,854 s is inside it; hip-tier's 1,300 s on the RX 7600 (the lead's warning line 1,260 s) and 1,100 s on the RTX 5060 Ti, and hip's 1,200 s there: every run inside.
+- **The RX 7600's hip at +191 s over the base, accounted at the lead's word** (MEASURED from the two runs' 371 files, matched by path and timed from the run's start): about +186 s in phases on the CPU - the default build 23 to 55 s, the symbol-plant compiles +18 s, the plants' build 15 to 32 s, the golden Python corpora (routines-fp32 to fp256) +36 s, seq_check +32 and +23 s, the plant runs' set-up about +12 s - and about +4 s over every phase on the GPU (each -0.5 to +1.9 s). The leg is not in hip. At 09:30 the machine's i5-6600K read 89 C (x86_pkg_temp) with all four cores at 1,200 MHz against a maximum of 3,500 (the powersave governor) under a load of 1.8, and 90 C at 2,000 MHz at 09:34; the kernel's idle_inject threads had about 11 minutes of CPU each since boot. BELIEVED: the CPU throttles hot, more this morning than at 03:14, when the base ran; G3F's two builds of this code there took 23 s each, mine at 08:48 28 s. hip-tier's +36 s, by the same means: the leg +5 s (its files 845 to 850 s into the stage), seq_check 356 to 370 s, the builds +2 and +4 s, the rest under 1 s a phase.
+
+**Known limits.**
+- **Several handles at 1 GiB each can over-commit a GPU's memory.** Each handle's pool is min(free / 8, 1 GiB) of the free memory it saw at open, so eight handles opened together could each plan a pool of an eighth of the same memory, and with the stages beside them more than the device holds; a pool the device then refuses is `CFT_ERR_OUT_OF_MEMORY` by name before anything runs, the handle usable (fail_alloc). Met in no run of G3G's (no out-of-memory line in its logs on either GPU). Since the lead's change only a holder's pool can be past 256 MiB, so the over-commit is confined to callers who hold.
+- **A held chunk's launch time is the caller's** (decision 8): nothing in the library bounds it, and the timeouts above are a Windows reading and a belief about WSL2, and one READ on the RX machine.
+- **The rule is the base's, and on the RTX 5060 Ti that leaves speed unused:** at 512 an unset caller runs 2,016 lanes a launch where `kmax` (8,064) runs 2.90x. HOSTAPI advises holding `kmax` there, per GPU; the rule's tuning is round 4's.
+- The bench ran in the plants' build (for the probe), the default build untimed (BELIEVED the same); 2 calls at 8,192 on the RTX 5060 Ti for their cost, with the interleave above.
+- The mutants ran on the RTX 5060 Ti; idx-chunk, pool256 and ceiling1g on the RX 7600 too.
+- `CFT_HIP_PROG_CHUNK` holds programs alone; `cft_run`, reductions and the segmented path keep their own chunks (the brief's decision 1).
+
+**What the brief had wrong or incomplete.**
+- "the largest and smallest launch in ms (the probe's `max_launch` and `min_launch`)": those are lane counts; no launch time was kept at the base. The probe's two new values are the times (microseconds), and the base's rows needed the scratch probe patch for them.
+- "`verify/test-hip-stage.sh` case 11 ... 'the ten variables'": right, and verify/hip_campaign.py held its own copy of the ten (not in the brief's list; the lead added it).
+- Decision 6 gave every program the 1 GiB pool, the adaptive rule's too, and item 5 measured "unset at 1 GiB" beside the base, with no word on what to do if it was slower. On the RX 7600 at 512 it was, 0.60x for a caller who sets nothing, because the rule, given room, doubled to 4,096 lanes a launch, which that GPU runs slower a lane (the lead's change, above).
+- "held 2016" at 8,192, in the lead's re-measure list, is past kmax on both GPUs (488 and 504): its rows are the refusal, by name, which is itself a check that the bound holds outside the leg.
+- The measurements' GPU time (about 40 minutes a GPU, ESTIMATE): about 10 minutes on the RX 7600, and about 40 on the RTX 5060 Ti (20.8 minutes of bench and 19 of interleave), whose rate at 8,192 is 462 to 493 lanes a second in this case.
