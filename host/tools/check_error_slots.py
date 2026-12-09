@@ -320,11 +320,10 @@ def lits(expr):
 def macro_lits(text, name):
     """The literals of a format named by a #define in the same file, or None
     if any #define of that name holds anything else, or there is none: an
-    undeclared format still fails. load() turned each backslash-newline into
-    space-newline, so the body runs on while a line ends in a space, wherever
-    the next line starts; a real line end after a trailing space only reads
-    on into code, which is not literals, so it fails closed. Of several
-    definitions (#if branches) the longest counts."""
+    undeclared format still fails. load() marks each backslash-newline with
+    CONT, so the body runs on while a line ends in CONT, wherever the next
+    line starts, and stops at a line that does not, a trailing space or not.
+    Of several definitions (#if branches) the longest counts."""
     best = None
     for m in re.finditer(r'#[ \t]*define[ \t]+' + re.escape(name) + r'(?![\w(])', text):
         i, parts = m.end(), []
@@ -332,7 +331,7 @@ def macro_lits(text, name):
             j = text.find('\n', i)
             line = text[i:] if j < 0 else text[i:j]
             parts.append(line)
-            if j < 0 or not line.endswith(' '):
+            if j < 0 or not line.endswith(CONT):
                 break
             i = j + 1
         f = lits(' '.join(parts))
@@ -660,6 +659,10 @@ FILES = ['include/cft_config.h', 'include/cft.h', 'include/cft_seq_flags.h',
          'src/remote.h', 'tools/cft-serve.c']
 
 
+CONT = '\x0b'    # load()'s mark for a backslash-newline: a vertical tab, which re's \s,
+                  # str.strip() and str.split() read as whitespace
+
+
 def load(host=HOST):
     s = {}
     import glob
@@ -667,8 +670,10 @@ def load(host=HOST):
             glob.glob(os.path.join(host, 'src', '*.c')) + glob.glob(os.path.join(host, 'src', '*.cpp'))]
     for f in FILES + sorted(here):
         with open(os.path.join(host, f), encoding='utf-8', newline='') as fh:
-            # a macro's continuation lines are joined, line numbers kept
-            s[f] = fh.read().replace('\r\n', '\n').replace('\\\n', ' \n')
+            # a backslash-newline becomes CONT and a newline: whitespace to
+            # every reader, lengths and line numbers kept, and a mark that
+            # macro_lits can tell from a line that only ends in a space
+            s[f] = fh.read().replace('\r\n', '\n').replace('\\\n', CONT + '\n')
     return s
 
 
@@ -888,12 +893,12 @@ def mutants(srcs):
         s['src/remote.h'] = s['src/remote.h'].replace(old.group(0), old.group(1) + '512')
 
     def column0(s):
-        # PROG_HOLD_OVER as load() leaves it: each continuation line ends in a
-        # space; its lines after the first literal moved to column 0, then
+        # PROG_HOLD_OVER as load() leaves it: each continued line ends in
+        # CONT; its lines after the first literal moved to column 0, then
         # lengthened (verifier VG3GM's plant: f53aee7e's reading stopped at
         # the first column-0 line, and the rest went unread and passed)
         t = s['src/backend_hip.cpp']
-        m = re.search(r'#[ \t]*define[ \t]+PROG_HOLD_OVER(?:[^\n]* \n)+[^\n]*\n', t)
+        m = re.search(r'#[ \t]*define[ \t]+PROG_HOLD_OVER(?:[^\n]*\x0b\n)+[^\n]*\n', t)
         assert m and m.group(0).count('"') >= 4, 'mutant 5 needs PROG_HOLD_OVER'
         ls = m.group(0).split('\n')         # the #define line, the first literal, the rest
         b = '\n'.join(ls[:2] + [x.lstrip(' \t') for x in ls[2:]])
