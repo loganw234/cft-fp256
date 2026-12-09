@@ -19,9 +19,12 @@
  *             name. What hip:N lacked in round 1, one item a parcel of
  *             round 2:
  *               nothing of round 2's G2B any more: CFT_SEQ_FEAT_INDEXED
- *               is published, and cft_open_ex opens hip:N at 256, 512,
- *               1,024 and 2,048 slots (max_scratch says so) and refuses
- *               4,096 by name, 3 and 0x7fffffff as no power of two, and
+ *               is published, and cft_open_ex opens hip:N at every power
+ *               of two from 1 to 8,192 slots (max_scratch says so; 2,048
+ *               until round 3's G3F) and refuses 16,384 and 32,768 by
+ *               name, the cap's sentence naming its reason (the deepest
+ *               U50 image built) and the software handle's 32,768;
+ *               65,536, 3 and 0x7fffffff as no power of two in range, and
  *               an xclbin's depth by the generic sentence; the default
  *               handle's max_scratch is still 256;
  *
@@ -97,16 +100,21 @@
  *             republished between runs, and in a plant build a table in
  *             a LOST buffer refused); a 96 MiB source, larger than any
  *             stage, read through a table that crosses many chunks.
- *   depth     cft_open_ex at 256, 512, 1,024 and 2,048 slots, each against
- *             a software handle opened at the same depth: an STX/LDX walk
- *             of depth + 44 slots, which reaches past 256 and wraps at
- *             the depth (plain) or is reported past it (strict); a static
- *             slot at depth - 1 runs and one at the depth is refused at
- *             load (max_scratch); at 512 a 273-slot program with a
- *             scratch-in and scratch-out block of 273 (cft-debris's
- *             degree-8 field), refused on a 256-slot handle; slot 256 on
- *             the default handle and slot 2,047 on a 256-slot one refused;
- *             and a 2,048-slot handle beside the default, both run.
+ *   depth     cft_open_ex at 256, 512, 1,024, 2,048, 4,096 and 8,192 slots
+ *             (the last two round 3's G3F's), each against a software
+ *             handle opened at the same depth, at fp64 and fp256: an
+ *             STX/LDX walk of depth + 44 slots, which reaches past 256
+ *             and wraps at the depth (plain) or is reported past it
+ *             (strict), and whose plain answer is
+ *             not a software handle's at half the depth (so a GPU that ran
+ *             at half its depth fails the comparison); a static slot at
+ *             depth - 1 runs and one at the depth is refused at load
+ *             (max_scratch); at 512 a 273-slot program with a scratch-in
+ *             and scratch-out block of 273 (cft-debris's degree-8 field),
+ *             refused on a 256-slot handle; slot 256 on the default
+ *             handle refused, and slot 8,191 on a 256-slot and on a
+ *             4,096-slot one; and an 8,192-slot handle beside the
+ *             default, both run.
  *   (round 2's G2C: its legs here)
  *   divsqrt   the divide and the square root: (a) the whole-operation
  *             images (divfull_images.h, divsqrt.c's CFT_DIVSQRT_FULL=1
@@ -466,27 +474,38 @@ static void leg_open(const char *artifact, cft_device *hw, cft_device *sw)
           (unsigned long)im.struct_size, cft_last_error());
     printf("    image identity: %s - %s\n", cft_strerror(st), cft_last_error());
 
-    /* the depth (round 2's G2B): 256 to 2,048 open, each in max_scratch;
-     * past the cap, no power of two, and an xclbin's depth refused by
-     * their sentences; the default handle's is still 256 */
+    /* the depth (round 2's G2B; round 3's G3F the cap 8,192): every power
+     * of two from 1 to 8,192 opens, each in max_scratch; past the cap
+     * (16,384 and 32,768), no power of two in range, and an xclbin's depth
+     * refused by their sentences, the cap's naming its reason and the
+     * software handle's 32,768; the default handle's is still 256 */
     CHECK(c.max_scratch == 256, "the default handle's max_scratch is %u, not 256",
           (unsigned)c.max_scratch);
     {
-        static const uint32_t ok[4] = {256, 512, 1024, 2048};
+        static const uint32_t ok[14] = {1,   2,   4,    8,    16,   32,   64,
+                                        128, 256, 512, 1024, 2048, 4096, 8192};
+        /* the sentence's end: before G3F it lost it to the error slot */
+        static const char cap_says[] =
+            "(the deepest U50 image built): a GPU's scratch is device memory, 260 bytes a slot "
+            "a lane, the whole depth for a program that indexes; a software handle - "
+            "cft_open_ex with no artifact - takes up to 32768";
         static const struct {
             const char *art;
             uint32_t depth;
             cft_status want;
             const char *says, *also;
         } refuse[] = {
-            {NULL, 4096, CFT_ERR_UNSUPPORTED, "slots a lane the GPU backend honours",
-             "2048 is the card's depth"},
+            {NULL, 16384, CFT_ERR_UNSUPPORTED, "past the 8192 slots a lane the GPU backend honours",
+             cap_says},
+            {NULL, 32768, CFT_ERR_UNSUPPORTED, "past the 8192 slots a lane the GPU backend honours",
+             cap_says},
+            {NULL, 65536, CFT_ERR_INVALID_ARGUMENT, "is not a power of two", "1..32768"},
             {NULL, 3, CFT_ERR_INVALID_ARGUMENT, "is not a power of two", "1..32768"},
             {NULL, 0x7fffffffu, CFT_ERR_INVALID_ARGUMENT, "is not a power of two",
              "1..32768"},
             {"cft_hw_emu.xclbin", 256, CFT_ERR_UNSUPPORTED, "names a device, whose depth "
              "its image fixes", "SOFTWARE handle's depth"}};
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < sizeof ok / sizeof ok[0]; i++) {
             cft_caps hc;
             memset(&oa, 0, sizeof oa);
             oa.struct_size = sizeof oa;
@@ -2569,33 +2588,43 @@ static void load_refused(cft_device *dev, const unsigned char *img, size_t bytes
 
 static void leg_depth(const char *artifact, cft_device *hw, cft_device *sw, int only_fmt)
 {
-    static const uint32_t DS[4] = {256, 512, 1024, 2048};
-    enum { N = 100, NB = 300, S273 = 273 };
+    /* round 3's G3F: 4,096 and 8,192 (the cap, TOP) joined G2B's four;
+     * the formats stay G2B's two, fp64 and fp256 (all four cost the stage
+     * 108 s more on the RX 7600, measured, against its bound of 30) */
+    static const uint32_t DS[6] = {256, 512, 1024, 2048, 4096, 8192};
+    enum { N = 100, NB = 300, S273 = 273, TOP = 8192 };
     static unsigned char a[NB * 32], dh[NB * 2 * 32], d256[NB * 2 * 32],
-        img[32 + 3 * 32 + 14 * 8];
+        dhalf[NB * 2 * 32], img[32 + 3 * 32 + 14 * 8];
     unsigned char *sin_ = NULL, *sout = NULL;
-    cft_device *h = NULL, *s = NULL;
+    cft_device *h = NULL, *s = NULL, *sh = NULL;
     cft_run_args A;
-    cft_caps hc, scp;
+    cft_caps hc, scp, shc;
     char what[160];
     size_t bytes, di;
     int f, strict;
     const int before = failures;
 
     printf("depth\n");
-    for (di = 0; di < 4; di++) {
+    for (di = 0; di < sizeof DS / sizeof DS[0]; di++) {
         const uint32_t D = DS[di];
         memset(&hc, 0, sizeof hc);
         hc.struct_size = sizeof hc;
         memset(&scp, 0, sizeof scp);
         scp.struct_size = sizeof scp;
+        memset(&shc, 0, sizeof shc);
+        shc.struct_size = sizeof shc;
         CHECK(open_at(artifact, D, &h) == CFT_OK && open_at(NULL, D, &s) == CFT_OK &&
               cft_get_caps(h, &hc) == CFT_OK && cft_get_caps(s, &scp) == CFT_OK &&
               hc.max_scratch == D && scp.max_scratch == D,
               "opening %s and the software handle at %u: %s (max_scratch %u and %u)",
               artifact, (unsigned)D, cft_last_error(), (unsigned)hc.max_scratch,
               (unsigned)scp.max_scratch);
-        if (!h || !s)
+        /* and a software handle at half the depth, which the walk must
+         * tell from this one (round 3's G3F) */
+        CHECK(open_at(NULL, D / 2, &sh) == CFT_OK && cft_get_caps(sh, &shc) == CFT_OK &&
+              shc.max_scratch == D / 2, "opening the software handle at %u: %s (max_scratch %u)",
+              (unsigned)(D / 2), cft_last_error(), (unsigned)shc.max_scratch);
+        if (!h || !s || !sh)
             goto next;
         for (f = CFT_FP64; f <= CFT_FP256; f += 2) {
             if (only_fmt >= 0 && f != only_fmt)
@@ -2632,6 +2661,25 @@ static void leg_depth(const char *artifact, cft_device *hw, cft_device *sw, int 
                           "%s: the GPU at %u answered as a 256-slot handle does - the "
                           "comparison could not tell the depths apart", what, (unsigned)D);
                 }
+                if (!strict) {
+                    /* and the top half reached (round 3's G3F): the plain
+                     * walk on a software handle at D / 2 wraps there and
+                     * answers otherwise, so a GPU that ran at half the
+                     * depth it was opened at fails the comparison above */
+                    cft_program *p = NULL;
+                    uint32_t bh2 = 0;
+                    A.deposits = dhalf;
+                    A.bus_out = &bh2;
+                    memset(dhalf, 0x5A, N * 2 * 32);
+                    CHECK(cft_program_load(sh, img, bytes, &p) == CFT_OK &&
+                          cft_program_run_ex(p, &A) == CFT_OK, "the %u-slot reference: %s",
+                          (unsigned)(D / 2), cft_last_error());
+                    cft_program_free(p);
+                    CHECK(!same(dh, dhalf, N * 2 * cft_format_size((cft_format)f)),
+                          "%s: the GPU at %u answered as a %u-slot handle does - the "
+                          "comparison could not tell the depth from half of it", what,
+                          (unsigned)D, (unsigned)(D / 2));
+                }
             }
             /* a static slot at depth - 1 runs; one at the depth is refused */
             bytes = slot_image(img, f, D - 1);
@@ -2650,11 +2698,13 @@ static void leg_depth(const char *artifact, cft_device *hw, cft_device *sw, int 
             load_refused(h, img, bytes, what);
         }
         printf("  depth %u: the walk, plain and strict, and slot %u held to the software "
-               "handle at %u\n", (unsigned)D, (unsigned)(D - 1), (unsigned)D);
+               "handle at %u; the plain walk told from one at %u\n", (unsigned)D,
+               (unsigned)(D - 1), (unsigned)D, (unsigned)(D / 2));
     next:
         cft_close(h);
         cft_close(s);
-        h = s = NULL;
+        cft_close(sh);
+        h = s = sh = NULL;
     }
 
     /* 273 static slots at 512, with a scratch-in and scratch-out block of
@@ -2704,26 +2754,35 @@ static void leg_depth(const char *artifact, cft_device *hw, cft_device *sw, int 
     free(sin_);
     free(sout);
 
-    /* slot 256 on the default handle; slot 2,047 on a 256-slot one, which
-     * a 2,048-slot one loads */
+    /* slot 256 on the default handle; the cap's top slot, 8,191, on a
+     * 256-slot handle and on a 4,096-slot one, the largest below it, which
+     * an 8,192-slot one loads (the loop above ran it there) */
     bytes = slot_image(img, CFT_FP64, 256);
     load_refused(hw, img, bytes, "static slot 256 on the default handle");
-    if (open_at(artifact, 256, &h) == CFT_OK && open_at(artifact, 2048, &s) == CFT_OK) {
+    if (open_at(artifact, 256, &h) == CFT_OK && open_at(artifact, TOP / 2, &sh) == CFT_OK &&
+        open_at(artifact, TOP, &s) == CFT_OK) {
         cft_program *p = NULL;
-        bytes = slot_image(img, CFT_FP64, 2047);
-        load_refused(h, img, bytes, "static slot 2047 on a handle opened at 256");
+        bytes = slot_image(img, CFT_FP64, TOP - 1);
+        snprintf(what, sizeof what, "static slot %u on a handle opened at 256", TOP - 1u);
+        load_refused(h, img, bytes, what);
+        snprintf(what, sizeof what, "static slot %u on a handle opened at %u", TOP - 1u,
+                 TOP / 2u);
+        load_refused(sh, img, bytes, what);
         CHECK(cft_program_load(s, img, bytes, &p) == CFT_OK,
-              "static slot 2047 on a handle opened at 2048: %s", cft_last_error());
+              "static slot %u on a handle opened at %u: %s", TOP - 1u, (unsigned)TOP,
+              cft_last_error());
         cft_program_free(p);
     } else {
-        CHECK(0, "opening at 256 and 2048: %s", cft_last_error());
+        CHECK(0, "opening at 256, %u and %u: %s", TOP / 2u, (unsigned)TOP, cft_last_error());
     }
     cft_close(h);
+    cft_close(sh);
     cft_close(s);
-    h = s = NULL;
+    h = s = sh = NULL;
 
-    /* a 2,048-slot handle beside the default, both run, in turn */
-    if (open_at(artifact, 2048, &h) == CFT_OK && open_at(NULL, 2048, &s) == CFT_OK) {
+    /* an 8,192-slot handle (2,048 until round 3's G3F) beside the
+     * default, both run, in turn */
+    if (open_at(artifact, TOP, &h) == CFT_OK && open_at(NULL, TOP, &s) == CFT_OK) {
         int round;
         fill(a, N, CFT_FP64, K_RANDOM);
         bytes = walk_image(img, CFT_FP64, 300, 0);
@@ -2734,17 +2793,17 @@ static void leg_depth(const char *artifact, cft_device *hw, cft_device *sw, int 
             A.n = N;
             A.deposits = dh;
             (void)prog_pair(h, s, CFT_FP64, img, bytes, &A, 2, 0,
-                            "a walk of 300 on the 2,048-slot handle beside the default");
+                            "a walk of 300 on the 8,192-slot handle beside the default");
             A.deposits = d256;
             (void)prog_pair(hw, sw, CFT_FP64, img, bytes, &A, 2, 0,
-                            "a walk of 300 on the default handle beside a 2,048-slot one");
+                            "a walk of 300 on the default handle beside an 8,192-slot one");
         }
-        CHECK(!same(dh, d256, N * 2 * 8), "the 2,048-slot handle and the default answered "
+        CHECK(!same(dh, d256, N * 2 * 8), "the 8,192-slot handle and the default answered "
               "alike for a walk of 300: one of them is not at its depth");
-        printf("    a 2,048-slot handle beside the default: each held to its own depth's "
+        printf("    an 8,192-slot handle beside the default: each held to its own depth's "
                "software handle, twice in turn\n");
     } else {
-        CHECK(0, "a 2,048-slot handle beside the default: %s", cft_last_error());
+        CHECK(0, "an 8,192-slot handle beside the default: %s", cft_last_error());
     }
     cft_close(h);
     cft_close(s);

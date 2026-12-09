@@ -1,9 +1,9 @@
 # The documents, by what you open them for
 
-Sixty files, 108,242 lines. Flat in one directory they look like one
+Sixty files, 108,254 lines. Flat in one directory they look like one
 undifferentiated pile; they are not, and the split is close to even:
 
-- **30,453 lines you consult while working** — the three under *Start here*,
+- **30,465 lines you consult while working** — the three under *Start here*,
   the contract, and the reference you call into;
 - **7,978 lines of tool manual**, one per shipped program;
 - **4,517 lines of operations**, read when you are about to do something to
@@ -33,7 +33,7 @@ answer is not in here — it is `make verify-quick`, and
 | document | lines | what it is for |
 |---|---|---|
 | [INTEGRATION.md](INTEGRATION.md) | 253 | Choosing a path: which surface to use for which job. The shortest route from "I have a workload" to "I know what to call." |
-| [VERIFICATION.md](VERIFICATION.md) | 751 | Every gate, what it proves, how long it really takes. Thirteen tiers, fifty-seven runner stages. |
+| [VERIFICATION.md](VERIFICATION.md) | 752 | Every gate, what it proves, how long it really takes. Thirteen tiers, fifty-seven runner stages. |
 | [COMPLIANCE.md](COMPLIANCE.md) | 172 | IEEE 754-2019 clause by clause: what is implemented, what is refused, and where each is proven. |
 
 ## The contract
@@ -55,7 +55,7 @@ product, not the implementation.
 
 | document | lines | what it is for |
 |---|---|---|
-| [HOSTAPI.md](HOSTAPI.md) | 4,352 | The host API, function by function. The largest reference here and the one most often wanted. |
+| [HOSTAPI.md](HOSTAPI.md) | 4,363 | The host API, function by function. The largest reference here and the one most often wanted. |
 | [TRANSCENDENTALS.md](TRANSCENDENTALS.md) | 2,467 | The thirty-nine correctly-rounded transcendentals, by ABI phase, with the evidence for each, and the thirteen of them that also run on the tile: M1's six, M2's sin, cos and tan, and M4's atan, asin, acos and atan2. |
 | [REMOTE.md](REMOTE.md) | 1,433 | The remote backend: a tile behind a socket, the frame protocol and the WebSocket path. |
 | [PROGRAMS.md](PROGRAMS.md) | 656 | Programs as files: the assembler, the program library, the runner. |

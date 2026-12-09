@@ -74,9 +74,10 @@
  *
  * A program's scratch is its handle's depth: the software executor's 256
  * slots, or the power of two cft_open_ex opened the GPU at, up to
- * CFT_HIP_SCRATCH_MAX, the card's 2,048 (backend.h; deeper is refused by
- * name in device.c). The slots are device memory, `reach` of them a lane
- * in the handle's pool, so a deeper depth costs lanes a launch, not the
+ * CFT_HIP_SCRATCH_MAX, 8,192, the deepest U50 image built (backend.h;
+ * round 3's G3F, 2,048 until then; deeper is refused by name in
+ * device.c). The slots are device memory, `reach` of them a lane in the
+ * handle's pool, so a deeper depth costs lanes a launch, not the
  * thread's frame (round 2's G2B).
  *
  * No device image: cft_get_image_id is refused by name. Resident

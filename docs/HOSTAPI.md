@@ -2291,14 +2291,18 @@ software executor's capacities with all its features -
 `CFT_SEQ_FEAT_AUGADD` by G2A, `CFT_SEQ_FEAT_INDEXED` by G2B).
 
 **What it refuses, by name:**
-- a scratch depth past 2,048 (`cft_open_ex`, `CFT_ERR_UNSUPPORTED`; the
-  sentence gives the cost, 260 bytes a slot a lane of device memory, the
-  card's depth the cap follows, and a software handle, which takes 32,768);
+- a scratch depth past 8,192 (`cft_open_ex`, `CFT_ERR_UNSUPPORTED`; the
+  sentence gives the cap's reason, the deepest U50 image built, the cost,
+  260 bytes a slot a lane of device memory and the whole depth for a
+  program that indexes, and a software handle, which takes 32,768 - whole
+  since round 3's G3F: before it the sentence ran past the 319 characters
+  an error holds and lost its end);
 - `cft_get_image_id`: a GPU loads no device image, and what determines its
   bits is this library (`cft_build_id()`) and the device's compiler.
 
-Augmented addition, the index tables and the card's 2,048-slot depth came
-with round 2 (parcels G2A and G2B, 2026-11-17).
+Augmented addition, the index tables and scratch depths to 2,048 came with
+round 2 (parcels G2A and G2B, 2026-11-17); depths to 8,192 with round 3's
+G3F (2026-12-08).
 
 **Staging.** An operand that is not a resident buffer's - and every
 operand of the part before buffers - is STAGED: copied into the handle's
@@ -2338,16 +2342,22 @@ the dense block, staged, and 8.7 to 10 times resident, on the RX 7600;
 1.7 to 2.0 and 10 to 11.5 times on the RTX 5060 Ti (docs/VALIDATION.md,
 G2B's entry).
 
-**Scratch depth.** `cft_open_ex` opens a GPU at a power of two up to 2,048
-(`CFT_HIP_SCRATCH_MAX`, backend.h, the card's depth); 0, and 256, are the
-software executor's 256 as before, and deeper is refused (above). The depth
-is the handle's `max_scratch`, which the loader holds each program to and a
-non-strict STX or LDX reduces by - a software handle opened at the same
-depth is the reference. It costs device memory, not the thread's frame: a
-lane's scratch is `reach` slots of 260 bytes in the handle's pool (at most
-min(free / 8, 256 MiB)), `reach` the whole depth for a program that indexes
-and its highest static slot + 1 otherwise, so a launch carries at most
-pool / (reach x 260) lanes: 4,032 at 256 and 504 at 2,048 when it indexes.
+**Scratch depth.** `cft_open_ex` opens a GPU at a power of two up to 8,192
+(`CFT_HIP_SCRATCH_MAX`, backend.h): the deepest U50 image built, revision
+8's deep single (rev8d), so a program compiled for any U50 image opens on a
+GPU at that image's depth - revision 7's images are 2,048 deep and revision
+8's single and quad 4,096 (2,048 was the cap from round 2's G2B to round
+3's G3F, and the sentences called it the card's depth, which it was only of
+revision 7). 0, and 256, are the software executor's 256 as before, and
+deeper is refused (above). The depth is the handle's `max_scratch`, which
+the loader holds each program to and a non-strict STX or LDX reduces by -
+a software handle opened at the same depth is the reference. It costs
+device memory, not the thread's frame: a lane's scratch is `reach` slots
+of 260 bytes in the handle's pool (at most min(free / 8, 256 MiB)),
+`reach` the whole depth for a program that indexes and its highest static
+slot + 1 otherwise, so a launch carries at most pool / (reach x 260)
+lanes, rounded down to 8: 4,032 at 256, 504 at 2,048, 248 at 4,096 and
+120 at 8,192 when it indexes, and 440 with 2,313 static slots.
 Measured on a fresh handle (a plant build's probe), a launch carries 2,048
 lanes at 256 and with 273 static slots at 512 - the first chunk, which
 doubles only while twice it fits - 1,008 at 1,024 and 504 at 2,048; a
@@ -2499,8 +2509,9 @@ classes too: round 2's twelve plants first, each red on its own check and
 green without it (G2D's chunk-tail red only where an augmented call
 crosses a chunk boundary), then hip-test's aug, indexed, depth and
 divsqrt legs, `augmented_check.py` and `divsqrt_check.py --device hip:0`
-(each held to the software handle's count), seq_check and device-test
-opened at 2,048 slots, and the formatOf vector sets; `HIP_FULL=1` adds
+(each held to the software handle's count), seq_check opened at 2,048
+slots and device-test at 8,192 (2,048 until round 3's G3F, whose depth leg
+reaches 8,192 too), and the formatOf vector sets; `HIP_FULL=1` adds
 the divide's chunk route. `bash verify/run.sh --only hip` runs it; `HIP_ROOT`,
 `HIP_PLATFORM`, `HIP_DEVICE` and `HIP_CUDA` choose; without hipcc or a GPU
 it is skipped by name. On NVIDIA two stages of the full census build it the

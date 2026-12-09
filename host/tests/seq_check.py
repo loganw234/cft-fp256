@@ -248,8 +248,9 @@ corpora take no depth and do not move). Formats the device does not carry
 are not compared, by name.
 --device-depth N (the GPU backend's round 2) opens --device's artifact at N
 scratch slots a lane through cft_open_ex - a GPU, hip:N, honours a power of
-two up to the card's 2,048 - and the model runs at the depth that handle
-then publishes, as above; a software handle's depth is --device sw:N, and
+two up to 8,192, the deepest U50 image built (2,048 until round 3's G3F) -
+and the model runs at the depth that handle then publishes, as above; a
+software handle's depth is --device sw:N, and
 the option beside it, or with no --device, is refused.
 The remote legs' fake servers are the library's own and run as always.
 """
@@ -4186,7 +4187,7 @@ def main():
     ap.add_argument("--device-depth", type=int, default=None, metavar="N",
                     help="open --device's artifact at N scratch slots a lane "
                          "(cft_open_ex; hip:N honours a power of two up to "
-                         "2,048) - the model runs at the depth it publishes "
+                         "8,192) - the model runs at the depth it publishes "
                          "(the module's text)")
     args = ap.parse_args()
 

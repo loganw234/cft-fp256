@@ -317,7 +317,8 @@ authority:
     classes the GPU backend's round 2 brought: augmentedAddition (hip-test's
     aug leg, augmented_check.py, the augmented vector sets whole), index
     tables and scratch depths to 2,048 (the indexed leg at `-s all`, the
-    depth leg, seq_check and device-test at 2,048 slots) and the divide and
+    depth leg, seq_check and device-test at 2,048 slots; since round 3's
+    G3F depths to 8,192, the depth leg and device-test there) and the divide and
     square root (the divsqrt leg, divsqrt_check.py under the default and
     the whole-operation routes, the formatOf sets), each class with its
     plants red first, each on its own check: aug-flip, aug-flags, aug-swap,
